@@ -1,0 +1,40 @@
+{
+  "id": "standard",
+  "name": "项目组标准版 2026-2027",
+  "excelLessons": 22,
+  "attendance": {
+    "points": 10,
+    "lessonCountsWhen": "this_or_later_lesson_has_records",
+    "statuses": {
+      "present": { "counted": true, "attended": true },
+      "late":    { "counted": true, "attended": true },
+      "makeup":  { "counted": true, "attended": true },
+      "absent":  { "counted": true, "attended": false },
+      "outside": { "counted": true, "attended": false },
+      "":        { "counted": true, "attended": true },
+      "na":      { "counted": false, "attended": false }
+    }
+  },
+  "participation": {
+    "points": 10,
+    "eligible": ["present", "late", "makeup", "outside", ""],
+    "perLesson": { "type": "levels", "levels": { "excellent": 10, "normal": 7, "poor": 3, "": 7 } },
+    "average": "mean",
+    "cap": null
+  },
+  "units": {
+    "items": { "ls": 20, "read": 15, "write": 15 },
+    "combine": "mean",
+    "finalQuiz": "switch"
+  },
+  "pbl": {
+    "items": { "process": 15, "outcome": 15 },
+    "combine": "mean"
+  },
+  "rounding": "round1",
+  "grades": [[50, "F"], [53, "E-"], [57, "E"], [60, "E+"], [63, "D-"], [67, "D"], [70, "D+"], [73, "C-"], [77, "C"], [80, "C+"], [83, "B-"], [87, "B"], [90, "B+"], [93, "A-"], [97, "A"], [null, "A+"]],
+  "excel": {
+    "statusLabels": { "present": "✓ Present", "absent": "❌ Absent", "late": "📝 Late", "na": "⬜ N/A 未入班" },
+    "levelLabels": { "excellent": "⭐ Excellent", "normal": "➖ Normal", "poor": "⚠️ Poor" }
+  }
+}
