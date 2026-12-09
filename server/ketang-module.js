@@ -79,8 +79,8 @@ async function ktBootstrap(request, env, _m, teacher) {
        FROM classes c WHERE c.teacher_id = ? AND c.deleted_at IS NULL ORDER BY c.name`).bind(teacher.id).all();
     const schemes = await ktSchemes(env, teacher);
     const pay = await env.DB.prepare('SELECT (SELECT COUNT(*) FROM pay_interest) AS total, (SELECT COUNT(*) FROM pay_interest WHERE teacher_id = ?) AS mine').bind(teacher.id).first();
-    return jsonResponse({ teacher: { id: teacher.id, name: teacher.displayName || teacher.username }, term, classes,
-      schemes: schemes.map(({ config, ...s }) => ({ ...s, name: config.name || s.name })), payInterest: { total: pay.total, mine: !!pay.mine } });
+    return jsonResponse({ teacher: { id: teacher.id, name: teacher.displayName || teacher.username, owner: OWNER_USERNAMES.indexOf(teacher.username) >= 0 }, term, classes,
+      schemes: schemes.map(s => ({ ...s, name: s.config.name || s.name })), payInterest: { total: pay.total, mine: !!pay.mine } });
   });
 }
 
