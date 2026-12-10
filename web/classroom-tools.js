@@ -690,8 +690,24 @@ draw();}
   });};
   const historyTotals=new Map(),historyRequests=new Set();
   window.classroomClearHistory=()=>{historyTotals.clear();};  // ★ 切换学期时清掉缓存的积分
+  // ★ 线上版：积分榜带着班级的评分方案（saved.rule），卡片等级按方案算；Mac 版没有 rule，照旧用下面写死的规则
+  const ruleGrade=(saved,score,lesson,ready)=>{
+    const R=saved.rule,values=saved.categoryValues.map(value=>typeof value==='number'?value:null),oldScores=saved.lessonParticipation||[];
+    if(ready&&score&&!score.notTaught&&Number(lesson)<R.lessons){
+      const old=oldScores[lesson],eligible=[0,2].includes(score.att),warned=Number(score.warn||0)>0||Boolean((score.warningNote||'').trim()),star=Number(score.star||0);
+      const current=!eligible?null:R.type==='levels'?(R.levels[score.level||'']??R.levels['']):(warned?(star>0?R.warnedWithStars:R.warnedNoStars):R.base+star);
+      const samples=oldScores.filter(value=>typeof value==='number');let count=samples.length,sum=samples.reduce((a,b)=>a+b,0);
+      if(typeof old==='number'){sum-=old;count--;}if(typeof current==='number'){sum+=current;count++;}
+      if(count>0)values[1]=typeof R.cap==='number'?Math.min(R.cap,sum/count):sum/count;
+    }
+    const fin=v=>{const r1=Math.round(v*10)/10;return R.rounding==='ceil_after_round1'?Math.ceil(r1):R.rounding==='round0'?Math.round(r1):r1;};
+    const done=values.filter(v=>typeof v==='number');if(!done.length)return {grade:'—',percent:null};
+    const percent=Math.round(Math.min(100,done.reduce((s,v)=>s+fin(v),0))*10)/10;
+    return {grade:(R.grades.find(([limit])=>limit===null||percent<limit)||[])[1]||'—',percent};
+  };
   const liveGrade=(saved,score,lesson,ready)=>{
     if(!saved?.categoryValues)return {grade:saved?.grade||'—',percent:saved?.percent};
+    if(saved.rule)return ruleGrade(saved,score,lesson,ready);
     const values=saved.categoryValues.map(value=>typeof value==='number'?value:null),oldScores=saved.lessonParticipation||[];
     if(ready&&score&&!score.notTaught&&Number(lesson)<22){
       const old=oldScores[lesson],eligible=[0,2].includes(score.att),warned=Number(score.warn||0)>0||Boolean((score.warningNote||'').trim());
@@ -847,7 +863,7 @@ draw();}
     if(window.classroomConnection&&!historyRequests.has(c.excelClass)&&(!cached||Date.now()-cached.time>30000)){
       const key=c.excelClass;historyRequests.add(key);
       fetch('/api/leaderboard?class='+encodeURIComponent(key)+(window.classroomTermQuery?.()||''),{headers:{'X-Classroom-Token':window.classroomConnection.token}}).then(async r=>{if(!r.ok)throw Error('读取失败');return r.json();}).then(result=>{
-        historyTotals.set(key,{time:Date.now(),values:new Map(result.students.map(s=>[String(s.id),{stars:s.stars,lessonStars:s.lessonStars,lessonParticipation:s.lessonParticipation,categoryValues:s.categoryValues,grade:s.grade,percent:s.percent,completedMax:s.completedMax,final:s.final}]))});
+        historyTotals.set(key,{time:Date.now(),values:new Map(result.students.map(s=>[String(s.id),{stars:s.stars,lessonStars:s.lessonStars,lessonParticipation:s.lessonParticipation,categoryValues:s.categoryValues,grade:s.grade,percent:s.percent,completedMax:s.completedMax,final:s.final,rule:s.rule}]))});
       }).catch(()=>{historyTotals.set(key,{time:Date.now(),values:cached?.values||new Map()});}).finally(()=>{historyRequests.delete(key);if(cur()?.excelClass===key)paintHistoryTotals();});
     }
   }

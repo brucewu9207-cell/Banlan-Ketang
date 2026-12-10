@@ -255,18 +255,23 @@
   }
 
   // 计分（和后台同一套 scoring.js）
-  function scored(c) {
+  function scored(c, config) {
     const d = c.d, settings = d.class.settings || {};
     const records = d.records.map(r => ({ ...r, warned: !!r.warned, starsForScore: r.level === 'poor' ? 0 : r.stars, raw: !!(r.stars || r.level || r.note || r.warned) }));
     const cls = { lessons: d.lessons.map(l => ({ ...l, notTaught: !!l.not_taught })), students: d.students.map(s => ({ id: s.id, code: s.code, name: s.name, extraStars: s.extra_stars })),
       records, assessments: d.assessments, scores: d.scores, finalQuizIncluded: !!settings.finalQuizIncluded };
-    return { results: StarScoring.scoreClass(cls, d.scheme.config), stars: StarScoring.starTotals(cls) };
+    return { results: StarScoring.scoreClass(cls, config || d.scheme.config), stars: StarScoring.starTotals(cls) };
   }
   function gradeOf(c, total) { if (total === null) return ''; const g = c.d.scheme.config.grades; return g.find(([lim]) => lim === null || total < lim)[1]; }
   function leaderboard(c) {
     const { results } = scored(c), cfg = c.d.scheme.config;
     const maxima = [cfg.attendance.points, cfg.participation.points, cfg.units.items.ls, cfg.units.items.read, cfg.units.items.write, cfg.pbl.items.process, cfg.pbl.items.outcome];
     const res = new Map(results.map(r => [r.id, r]));
+    const P = cfg.participation, PL = P.perLesson || {};
+    const rule = { type: PL.type, base: PL.base, excellentStars: PL.excellentStars, warnedNoStars: PL.warnedNoStars, warnedWithStars: PL.warnedWithStars,
+      levels: PL.levels, cap: P.cap, rounding: cfg.rounding, grades: cfg.grades, lessons: cfg.excelLessons, maxima };
+    const perLesson = (r, stars) => PL.type === 'levels' ? (PL.levels[r.level || ''] ?? PL.levels[''])
+      : r.warned ? (stars ? PL.warnedWithStars : PL.warnedNoStars) : PL.base + (r.level === 'excellent' ? PL.excellentStars : r.level === 'poor' ? 0 : stars);
     const rows = students(c).map(s => {
       const lessonStars = new Array(LESSONS).fill(0), lessonParticipation = new Array(LESSONS).fill(null);
       let total = 0;
@@ -274,8 +279,7 @@
         const L = lessonOf(c, i), r = c.d.records.find(x => x.lesson === i && x.student === s._id);
         if (!r || r.status === 'na' || L.not_taught) continue;
         lessonStars[i] = r.stars || 0; total += lessonStars[i];
-        if (i < EXCEL_LESSONS && ['present', 'late'].includes(r.status) && r.level !== 'pending')
-          lessonParticipation[i] = r.warned ? (lessonStars[i] ? 4 : 3) : 5 + lessonStars[i];
+        if (i < cfg.excelLessons && P.eligible.includes(r.status) && r.level !== 'pending') lessonParticipation[i] = perLesson(r, lessonStars[i]);
       }
       const st = c.d.students.find(x => x.id === s._id); total += (st && st.extra_stars) || 0;
       const x = res.get(s._id) || {};
@@ -287,7 +291,7 @@
         const percent = Math.round(Math.min(100, earned) * 10) / 10;
         grade = { grade: gradeOf(c, percent), percent, completedMax: mx, final: mx === 100 };
       }
-      return { id: s.id, name: s.name, stars: total, lessonStars, lessonParticipation, categoryValues, ...grade };
+      return { id: s.id, name: s.name, stars: total, lessonStars, lessonParticipation, categoryValues, ...grade, rule };
     });
     rows.sort((a, b) => b.stars - a.stars || a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
     let prev = null, rank = 0; rows.forEach((r, i) => { if (r.stars !== prev) rank = i + 1; r.rank = rank; prev = r.stars; });
@@ -771,6 +775,167 @@
     c.rev = (c.rev || 0) + 1; saveModel();
     return { ok: true, written, skipped };
   }
+
+
+  // ─── 评分方案（只在线上版）：各班用哪个方案（换之前先预览）、复制成测试班、编辑 / 复制方案 ───
+  const esc = t => String(t ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+  const schemeList = () => (M.boot && M.boot.schemes) || [];
+  const schemeById = id => schemeList().find(x => x.id === id);
+  const canEdit = sc => sc && (sc.mine || (sc.owner_id == null && M.boot.teacher && M.boot.teacher.owner));
+  const schemeLabel = sc => sc ? (sc.owner_id == null ? '【标准】' : '') + (sc.config.name || sc.name) : '（未知方案）';
+  async function refreshBoot() { const b = await api('GET', '/api/ketang/bootstrap'); if (b.ok) { M.boot = b.data; saveModel(); } }
+  function changesFor(c, config) {
+    const before = new Map(scored(c).results.map(r => [r.id, r])), after = scored(c, config).results, out = [];
+    for (const a of after) {
+      const b = before.get(a.id) || {}, st = c.d.students.find(x => x.id === a.id); if (!st || st.removed) continue;
+      if (a.total !== b.total || a.grade !== b.grade) out.push({ name: a.name, from: b.total == null ? '—' : `${b.total}（${b.grade}）`, to: a.total == null ? '—' : `${a.total}（${a.grade}）` });
+    }
+    return out;
+  }
+  const changeText = list => list.length ? `${list.length} 个学生的总分或等级会变：\n` + list.slice(0, 40).map(x => `· ${x.name}：${x.from} → ${x.to}`).join('\n') + (list.length > 40 ? `\n……还有 ${list.length - 40} 个` : '') : '所有学生的总分和等级都不变。';
+  function schemeDialog() {
+    document.getElementById('kt-schemes')?.remove();
+    const shell = document.createElement('div'); shell.id = 'kt-schemes';
+    shell.style.cssText = 'position:fixed;inset:0;z-index:3000;background:#0005;display:flex;align-items:flex-start;justify-content:center;padding:4vh 16px;overflow:auto';
+    const box = document.createElement('div');
+    box.style.cssText = 'width:min(980px,100%);background:#fff;border-radius:16px;border:2px solid #80a58a;padding:22px 26px;color:#244d32;font-size:15px;line-height:1.6;position:relative';
+    shell.append(box); shell.onclick = e => { if (e.target === shell) shell.remove(); };
+    const draw = () => {
+      const classes = M.classes, list = schemeList();
+      const used = id => classes.filter(c => c.d.class.schemeId === id).map(c => c.name);
+      const opts = sel => list.map(sc => `<option value="${esc(sc.id)}"${sc.id === sel ? ' selected' : ''}>${esc(schemeLabel(sc))}</option>`).join('');
+      box.innerHTML = `<button data-act="close" style="position:absolute;right:14px;top:12px;width:34px;height:34px;border-radius:50%;border:1px solid #ccc;background:#fff;font-size:18px;cursor:pointer">×</button>
+        <h2 style="margin:0 0 4px;font-size:22px">评分方案</h2>
+        <p style="margin:0 0 14px;color:#567">每个班按自己选的方案算出勤、参与、单元测试、PBL、总分和等级。换方案或改方案前会先列出哪些学生的分数会变。</p>
+        <h3 style="margin:14px 0 6px;font-size:17px">各班用的方案</h3>
+        <table style="width:100%;border-collapse:collapse">${classes.map(c => `<tr style="border-top:1px solid #e3ebe4">
+          <td style="padding:7px 6px;font-weight:700;white-space:nowrap">${esc(c.name)}</td>
+          <td style="padding:7px 6px;width:100%"><select data-class="${esc(c.id)}" style="width:100%;max-width:360px;height:34px">${opts(c.d.class.schemeId)}</select></td>
+          <td style="padding:7px 4px;white-space:nowrap"><button data-act="switch" data-id="${esc(c.id)}">预览并更换</button>
+            <button data-act="copy" data-id="${esc(c.id)}">复制成测试班…</button>
+            <button data-act="delete" data-id="${esc(c.id)}" style="color:#a52b20">删除</button></td></tr>
+          <tr><td></td><td colspan="2" data-slot="${esc(c.id)}"></td></tr>`).join('')}</table>
+        <h3 style="margin:18px 0 6px;font-size:17px">方案</h3>
+        <table style="width:100%;border-collapse:collapse">${list.map(sc => `<tr style="border-top:1px solid #e3ebe4">
+          <td style="padding:7px 6px;width:100%"><b>${esc(schemeLabel(sc))}</b><br><small style="color:#678">${sc.owner_id == null ? '项目组标准版（所有老师都能用' + (canEdit(sc) ? '，只有你能改' : '，只能复制') + '）' : '我的方案'} · ${used(sc.id).length ? '正在用：' + esc(used(sc.id).join('、')) : '没有班在用'}</small></td>
+          <td style="padding:7px 4px;white-space:nowrap">${canEdit(sc) ? `<button data-act="edit" data-id="${esc(sc.id)}">编辑</button> ` : ''}<button data-act="dup" data-id="${esc(sc.id)}">复制成新方案</button></td></tr>`).join('')}</table>
+        <div data-slot="editor"></div>
+        <p data-slot="msg" style="min-height:22px;margin:12px 0 0;color:#a52b20;white-space:pre-wrap"></p>`;
+      box.querySelectorAll('button').forEach(b => { b.style.cssText += ';padding:5px 12px;border-radius:8px;border:1px solid #9ab;background:#fff;cursor:pointer;font-size:14px;margin:2px 0'; });
+    };
+    const msg = t => { const m = box.querySelector('[data-slot="msg"]'); if (m) m.textContent = t || ''; };
+    const busy = async (fn) => { box.style.opacity = .6; box.style.pointerEvents = 'none'; try { await fn(); } catch (e) { msg(e.message || String(e)); } finally { box.style.opacity = 1; box.style.pointerEvents = ''; } };
+    const offline = () => { if (Q.list.length) throw Error(`还有 ${Q.list.length} 条记录没上传，请等上传完成再操作。`); };
+    box.onclick = e => {
+      const b = e.target.closest('button[data-act]'); if (!b) return;
+      const act = b.dataset.act, c = M.classes.find(x => x.id === b.dataset.id), slot = c && box.querySelector(`[data-slot="${CSS.escape(c.id)}"]`);
+      msg('');
+      if (act === 'close') return shell.remove();
+      if (act === 'switch') {
+        const to = box.querySelector(`select[data-class="${CSS.escape(c.id)}"]`).value, sc = schemeById(to);
+        if (to === c.d.class.schemeId) { slot.innerHTML = '<small style="color:#678">这个班已经在用这个方案。</small>'; return; }
+        const list = changesFor(c, sc.config);
+        slot.innerHTML = `<div style="background:#f3f7f2;border:1px solid #d5e2d5;border-radius:10px;padding:10px 12px;margin:4px 0 8px"><div style="white-space:pre-wrap;font-size:14px">${esc(c.name)} 改用「${esc(schemeLabel(sc))}」后，${esc(changeText(list))}</div>
+          <button data-act="switch-go" data-id="${esc(c.id)}" data-to="${esc(to)}" style="margin-top:8px;padding:6px 16px;border-radius:8px;border:0;background:#28643d;color:#fff;cursor:pointer">确认更换</button>
+          <button data-act="clear" data-id="${esc(c.id)}" style="margin-top:8px;padding:6px 12px;border-radius:8px;border:1px solid #9ab;background:#fff;cursor:pointer">取消</button></div>`;
+        return;
+      }
+      if (act === 'clear') { slot.innerHTML = ''; return; }
+      if (act === 'switch-go') return busy(async () => {
+        offline(); await Q.flush();
+        const r = await api('PUT', '/api/ketang/classes/' + c.id, { schemeId: b.dataset.to }); if (!r.ok) throw Error(r.data.error || '没有更换成');
+        await reloadClass(c); draw(); msg('已更换。页面会重新载入，卡片和总表按新方案显示。'); setTimeout(() => location.reload(), 1200);
+      });
+      if (act === 'copy') {
+        slot.innerHTML = `<div style="background:#f3f7f2;border:1px solid #d5e2d5;border-radius:10px;padding:10px 12px;margin:4px 0 8px;font-size:14px">
+          把 ${esc(c.name)} 连同名单、全部课堂记录和分数复制成一个新班，改它不影响原班。用完点「删除」，会进回收站。<br>
+          新班名 <input data-f="name" value="${esc(c.name + '·测试')}" style="height:32px;width:160px"> 用方案 <select data-f="scheme" style="height:32px">${schemeList().map(sc => `<option value="${esc(sc.id)}"${sc.id === c.d.class.schemeId ? ' selected' : ''}>${esc(schemeLabel(sc))}</option>`).join('')}</select>
+          <button data-act="copy-go" data-id="${esc(c.id)}" style="padding:6px 16px;border-radius:8px;border:0;background:#28643d;color:#fff;cursor:pointer">复制</button></div>`;
+        return;
+      }
+      if (act === 'copy-go') return busy(async () => {
+        offline(); await Q.flush();
+        const name = slot.querySelector('[data-f="name"]').value.trim(), schemeId = slot.querySelector('[data-f="scheme"]').value;
+        if (!name) throw Error('请填写新班名'); if (byName(name)) throw Error('已经有同名的班');
+        const r = await api('POST', `/api/ketang/classes/${c.id}/copy`, { name, schemeId }); if (!r.ok) throw Error(r.data.error || '没有复制成');
+        await refreshBoot(); LS.del('kt_model'); msg(`已复制成「${name}」。页面会重新载入，在班级里选它就能测试。`); setTimeout(() => location.reload(), 1200);
+      });
+      if (act === 'delete') return busy(async () => {
+        if (!confirm(`删除「${c.name}」？会进回收站，30 天内可以找回。`)) return;
+        offline(); await Q.flush();
+        const r = await api('DELETE', '/api/ketang/classes/' + c.id); if (!r.ok) throw Error(r.data.error || '没有删除');
+        LS.del('kt_model'); msg('已删除，页面会重新载入。'); setTimeout(() => location.reload(), 1000);
+      });
+      if (act === 'edit' || act === 'dup') return editor(schemeById(b.dataset.id), act === 'dup');
+      if (act === 'save') return saveScheme(b);
+    };
+    function editor(sc, asNew) {
+      const cfg = JSON.parse(JSON.stringify(sc.config)), pl = cfg.participation.perLesson, slot = box.querySelector('[data-slot="editor"]');
+      if (asNew) cfg.name = (cfg.name || sc.name) + '（我的）';
+      const lv = pl.levels || { excellent: 10, normal: 7, poor: 3, '': 7 };
+      const N = (f, v, w = 64) => `<input data-f="${f}" type="number" step="0.5" value="${esc(v ?? '')}" style="width:${w}px;height:30px">`;
+      const S = (f, v, o) => `<select data-f="${f}" style="height:30px">${o.map(([k, t]) => `<option value="${k}"${k === v ? ' selected' : ''}>${t}</option>`).join('')}</select>`;
+      const row = (t, h) => `<tr><td style="padding:6px 10px 6px 0;white-space:nowrap;color:#456;vertical-align:top">${t}</td><td style="padding:6px 0">${h}</td></tr>`;
+      slot.innerHTML = `<div style="margin-top:16px;border:2px solid #80a58a;border-radius:12px;padding:14px 16px;background:#fbfdfb">
+        <h3 style="margin:0 0 8px;font-size:17px">${asNew ? '新方案（从「' + esc(schemeLabel(sc)) + '」复制）' : '编辑「' + esc(schemeLabel(sc)) + '」'}</h3>
+        <table style="border-collapse:collapse;font-size:14px">
+        ${row('名称', `<input data-f="name" value="${esc(cfg.name || '')}" style="width:340px;height:30px">`)}
+        ${row('出勤', `满分 ${N('att.points', cfg.attendance.points)}；这节课算不算：${S('att.when', cfg.attendance.lessonCountsWhen, [['this_lesson_has_records', '这节有出勤记录才算'], ['this_or_later_lesson_has_records', '这节或以后有任何记录就算（项目组模板）']])}；没点名的学生：${S('att.blank', cfg.attendance.statuses[''].attended ? '1' : '0', [['0', '算缺勤'], ['1', '算出勤']])}`)}
+        ${row('参与分', `满分 ${N('part.points', cfg.participation.points)}；封顶 ${N('part.cap', cfg.participation.cap)}（空着 = 不封顶）；每节怎么算：${S('part.type', pl.type, [['stars', '星星'], ['levels', 'Excellent / Normal / Poor']])}`)}
+        ${row('　星星方式', `基础分 ${N('st.base', pl.base ?? 5)} + 星星数；Excellent 算 ${N('st.ex', pl.excellentStars ?? 5)} 颗；警告且没星 ${N('st.w0', pl.warnedNoStars ?? 3)} 分，警告有星 ${N('st.w1', pl.warnedWithStars ?? 4)} 分`)}
+        ${row('　等级方式', `Excellent ${N('lv.excellent', lv.excellent)}　Normal ${N('lv.normal', lv.normal)}　Poor ${N('lv.poor', lv.poor)}　没选 ${N('lv.blank', lv[''])} 分`)}
+        ${row('单元测试', `听说满分 ${N('u.ls', cfg.units.items.ls)} 认读 ${N('u.read', cfg.units.items.read)} 书写 ${N('u.write', cfg.units.items.write)}；几次单元怎么合：${S('u.combine', cfg.units.combine, [['max', '各项取最高'], ['mean', '取平均']])}；期末小测：${S('u.fq', cfg.units.finalQuiz, [['always', '一律算进去'], ['switch', '按班级里的开关']])}`)}
+        ${row('PBL', `过程满分 ${N('p.process', cfg.pbl.items.process)} 成果 ${N('p.outcome', cfg.pbl.items.outcome)}；几个项目怎么合：${S('p.combine', cfg.pbl.combine || 'mean', [['mean', '取平均'], ['max', '取最高']])}`)}
+        ${row('取整', S('round', cfg.rounding, [['round1', '保留一位小数'], ['ceil_after_round1', '每项进一到整数（进一法）'], ['round0', '每项四舍五入到整数']]))}
+        ${row('计分课次', `前 ${N('lessons', cfg.excelLessons)} 节算进出勤和参与分（第 12 周的课一般不算）`)}
+        ${row('等级线', `<textarea data-f="grades" style="width:340px;height:120px;font-size:13px">${esc(cfg.grades.map(([l, g]) => (l === null ? '以上' : l) + ' ' + g).join('\n'))}</textarea><br><small style="color:#678">一行一档：「分数线 等级」，低于这个分数就是这个等级；从小到大写，最后一行写「以上 A+」</small>`)}
+        </table>
+        <p style="font-size:13px;color:#678;margin:8px 0 0">满分只用来显示和算卡片上的百分比，总分 = 七项相加；改了满分，录分时请按新满分录。</p>
+        <button data-act="save" data-id="${esc(sc.id)}" data-new="${asNew ? 1 : 0}" style="margin-top:10px;padding:7px 18px;border-radius:8px;border:0;background:#28643d;color:#fff;cursor:pointer;font-size:15px">${asNew ? '预览并保存新方案' : '预览并保存'}</button>
+        <div data-slot="save-msg" style="white-space:pre-wrap;font-size:14px;margin-top:8px"></div></div>`;
+      slot.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      slot._cfg = cfg;
+    }
+    function readEditor(slot) {
+      const cfg = JSON.parse(JSON.stringify(slot._cfg)), v = f => slot.querySelector(`[data-f="${f}"]`).value, n = f => { const x = v(f).trim(); return x === '' ? null : Number(x); };
+      cfg.name = v('name').trim(); if (!cfg.name) throw Error('请填写方案名称');
+      cfg.attendance.points = n('att.points'); cfg.attendance.lessonCountsWhen = v('att.when'); cfg.attendance.statuses[''] = { counted: true, attended: v('att.blank') === '1' };
+      cfg.participation.points = n('part.points'); cfg.participation.cap = n('part.cap');
+      cfg.participation.perLesson = v('part.type') === 'levels' ? { type: 'levels', levels: { excellent: n('lv.excellent'), normal: n('lv.normal'), poor: n('lv.poor'), '': n('lv.blank') } }
+        : { type: 'stars', base: n('st.base'), excellentStars: n('st.ex'), warnedNoStars: n('st.w0'), warnedWithStars: n('st.w1') };
+      if (v('part.type') === 'levels' && !cfg.participation.eligible.includes('')) cfg.participation.eligible = [...new Set([...cfg.participation.eligible, 'makeup', 'outside', ''])];
+      cfg.units.items = { ls: n('u.ls'), read: n('u.read'), write: n('u.write') }; cfg.units.combine = v('u.combine'); cfg.units.finalQuiz = v('u.fq');
+      cfg.pbl.items = { process: n('p.process'), outcome: n('p.outcome') }; cfg.pbl.combine = v('p.combine');
+      cfg.rounding = v('round'); cfg.excelLessons = n('lessons');
+      cfg.grades = v('grades').split('\n').map(x => x.trim()).filter(Boolean).map(x => { const m = x.match(/^(\S+)\s+(.+)$/); if (!m) throw Error('等级线这一行看不懂：' + x); return [/^(以上|above|-)$/i.test(m[1]) ? null : Number(m[1]), m[2].trim()]; });
+      const total = cfg.attendance.points + cfg.participation.points + cfg.units.items.ls + cfg.units.items.read + cfg.units.items.write + cfg.pbl.items.process + cfg.pbl.items.outcome;
+      return { cfg, total };
+    }
+    async function saveScheme(b) {
+      const slot = box.querySelector('[data-slot="editor"]'), out = slot.querySelector('[data-slot="save-msg"]'), asNew = b.dataset.new === '1';
+      let cfg, total; try { ({ cfg, total } = readEditor(slot)); } catch (e) { out.style.color = '#a52b20'; out.textContent = e.message; return; }
+      const affected = asNew ? [] : M.classes.filter(c => c.d.class.schemeId === b.dataset.id);
+      const lines = affected.map(c => `【${c.name}】${changeText(changesFor(c, cfg))}`);
+      const head = (total !== 100 ? `⚠️ 七项满分加起来是 ${total}，不是 100。\n` : '') + (asNew ? '保存成新方案，现在没有班在用；保存后在上面给班级选它。' : affected.length ? '用这个方案的班会按新规则重算：\n' + lines.join('\n\n') : '现在没有班在用这个方案。');
+      if (!b.dataset.confirmed) { out.style.color = '#244d32'; out.textContent = head; b.dataset.confirmed = '1'; b.textContent = '确认保存'; return; }
+      await busy(async () => {
+        offline();
+        const r = await api('POST', '/api/ketang/schemes', asNew ? { config: cfg } : { id: b.dataset.id, config: cfg });
+        if (!r.ok) { delete b.dataset.confirmed; b.textContent = '预览并保存'; throw Error(r.data.error || '没有保存成'); }
+        await refreshBoot(); for (const c of affected) await reloadClass(c);
+        msg('已保存。' + (affected.length ? '页面会重新载入，用这个方案的班按新规则显示。' : '')); if (affected.length) setTimeout(() => location.reload(), 1200); else draw();
+      });
+    }
+    draw(); document.body.append(shell);
+  }
+  // 「评分方案」按钮放在总表顶部（「新学期…」旁边）
+  setInterval(() => {
+    const anchor = document.getElementById('recordsNewTerm');
+    if (!anchor || document.getElementById('kt-schemes-btn') || !M.boot) return;
+    const b = document.createElement('button'); b.id = 'kt-schemes-btn'; b.type = 'button'; b.textContent = '评分方案…';
+    b.onclick = () => { if (window.classroomTermView) return popup('正在查看存档学期', '请先切回当前学期。'); schemeDialog(); };
+    anchor.after(b);
+  }, 1500);
 
   // ─── 接住页面的请求 ───
   const routes = {
