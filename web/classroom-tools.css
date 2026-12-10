@@ -349,6 +349,7 @@ body #grid .card-reward-actions>.ct-history-total.ct-total-gold::before{backgrou
 .ct-makeup-list{display:grid;gap:10px;margin-top:8px}.ct-makeup-student{border:1px solid #ddd;border-radius:10px;padding:10px 12px}.ct-makeup-student h3{margin:0 0 6px;font-size:16px}.ct-makeup-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:5px 0;border-top:1px dashed #e3e3e3}.ct-makeup-row.done span{color:#1f4e79}.ct-makeup-row button{padding:6px 12px}
 
 body #grid .card-reward-actions>.ct-more{font-size:20px!important;font-weight:900;letter-spacing:1px;color:#444;background:#fff;border:1px solid #c8d3c8}
+body #grid .card-reward-actions>.ct-move{color:#28613b;background:#fff;border:1px solid #b9cfbd}
 
 /* ★ 换班 / 学生菜单弹窗 */
 .ct-panel.ct-tidy{position:relative;width:min(560px,94vw);padding:28px 32px}
@@ -365,6 +366,7 @@ select.ct-transfer-class{cursor:pointer}
 .ct-tidy-footer button{min-width:110px;height:44px;border-radius:10px;font-size:16px}
 .ct-tidy-footer button.primary{background:#1d1d1d;color:white;border-color:#1d1d1d}
 body #grid .card-reward-actions>.ct-more:disabled{opacity:.35;cursor:default}
+body #grid .card-reward-actions>.ct-move:disabled{opacity:.35;cursor:default}
 
 /* ★ 星星里程碑弹窗 */
 .ct-celebrate{position:fixed;inset:0;z-index:600;background:#0008;display:flex;align-items:center;justify-content:center;overflow:hidden}

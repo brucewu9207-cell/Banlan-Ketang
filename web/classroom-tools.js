@@ -791,11 +791,14 @@ draw();}
       let badge=card.querySelector('.ct-history-total');if(!badge){badge=document.createElement('div');badge.className='ct-history-total';}
       if(badge.parentElement!==actions||actions.firstElementChild!==badge)actions.prepend(badge);
       const studentId=String(card.dataset.studentId||c.ids[i]),saved=cached?.values.get(studentId),index=c.ids.findIndex(id=>String(id)===studentId),score=c.scores[index];
-      let more=actions.querySelector('.ct-more');if(!more){more=document.createElement('button');more.type='button';more.className='ct-more';more.textContent='⋯';}
-      if(actions.lastElementChild!==more)actions.append(more);
-      more.title=['更多','More','المزيد'][langIndex()];more.setAttribute('aria-label',more.title);
-      more.disabled=grid.dataset.lessonReady!=='true';  // 未选课次时不可用
-      more.onclick=e=>{e.stopPropagation();if(more.disabled)return;studentMenu(studentId,c.roster[index]||'');};
+      // ★ 换班级直接放在卡片上（警告上面，警告始终在最下面）；以后功能多了再收进「⋯」菜单（studentMenu）
+      actions.querySelector('.ct-more')?.remove();
+      let move=actions.querySelector('.ct-move');if(!move){move=document.createElement('button');move.type='button';move.className='ct-move';}
+      const warnBtn=actions.querySelector('.warning-choice');
+      if(warnBtn){if(move.nextElementSibling!==warnBtn)actions.insertBefore(move,warnBtn);}else if(actions.lastElementChild!==move)actions.append(move);
+      move.textContent=['换班','Class','الصف'][langIndex()];move.title=['换班级','Change class','تغيير الصف'][langIndex()];move.setAttribute('aria-label',move.title);
+      move.disabled=grid.dataset.lessonReady!=='true';  // 未选课次时不可用
+      move.onclick=e=>{e.stopPropagation();if(move.disabled)return;transferDialog(studentId,c.roster[index]||'');};
       let gradeBadge=card.querySelector('.ct-dynamic-grade');
       if(!gradeBadge){gradeBadge=document.createElement('div');gradeBadge.className='ct-dynamic-grade';card.append(gradeBadge);}
       const ready=grid.dataset.lessonReady==='true',live=liveGrade(saved,score,Number(c.lesson),ready),grade=live.grade,band=(grade==='—'?'':grade).charAt(0).toLowerCase();
