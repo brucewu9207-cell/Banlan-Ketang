@@ -740,18 +740,29 @@ draw();}
     const foot=dialogFooter(d);button(L('取消','Cancel','إلغاء'),()=>d.close(),foot);
     const go=button(L('确认换班','Confirm','تأكيد'),async()=>{go.disabled=true;error.textContent='';
       try{const res=await transferRequest({class:c.excelClass,target:select.value,id});
-        applyRoster(c,res.students);applyRoster(findClass(select.value),res.targetStudents);historyTotals.clear();save();render();d.close();transferDone(res,c.excelClass,select.value);}
+        applyRoster(c,res.students);applyRoster(findClass(select.value),res.targetStudents);historyTotals.clear();save();render();d.close();
+        if(!res.banlan){go.textContent=L('正在同步斑斓…','Syncing Banlan…','مزامنة بانلان…');res.banlan=await banlanMove(c.excelClass,select.value,id);}
+        transferDone(res,c.excelClass,select.value);}
       catch(e){error.textContent=e.message;go.disabled=false;}},foot);go.className='primary';
   }
+  // ★ 换班后斑斓也跟着换（Mac 版：星星榜换完再请斑斓服务器换；线上版由后台一起换好，res.banlan 已有结果）
+  const banlanBase=()=>window.BANLAN_API_BASE||'https://banlan-api.bruce-wu9207.workers.dev';
+  async function banlanCall(path,body){
+    const link=await (await fetch('/api/banlan-link',{headers:{'X-Classroom-Token':window.classroomConnection?.token||''}})).json();
+    if(!link.token)return {moved:false,reason:'星星榜还没登录斑斓（在「在线测试」里登录一次即可）'};
+    const r=await fetch(banlanBase()+'/api/ketang/'+path,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+link.token},body:JSON.stringify({...body,links:link.classes||{}})});
+    const j=await r.json().catch(()=>({}));if(!r.ok)return {moved:false,reason:r.status===401?'斑斓登录已过期，请在「在线测试」里重新登录':(j.error||'斑斓服务器错误 '+r.status)};return j;
+  }
+  async function banlanMove(source,target,id){try{return await banlanCall('banlan-move',{from:source,to:target,code:id});}catch(e){return {moved:false,reason:'连不上斑斓服务器'};}}
   function transferDone(res,source,target){
     const L=(zh,en,ar)=>[zh,en,ar][langIndex()];const d=tidyDialog(L('✅ 换班完成','✅ Class changed','✅ تم تغيير الصف'),'ct-transfer');
     const p=document.createElement('p');p.style.whiteSpace='pre-wrap';
-    p.textContent=L(`${res.name}：${source} → ${target}\n课堂记录搬了 ${res.copied} 次`+(res.na?`；新班多出的 ${res.na} 次记为 N/A（不算缺勤）`:'')+(res.leftover?`；原班多出的 ${res.leftover} 次留在原班，星星 ${res.carriedStars} 颗计入积分榜`:'')+`。\n\n⚠️ 记得在斑斓里也把这个学生换到 ${target}，在线测试成绩才能对上。`,
-      `${res.name}: ${source} → ${target}\n${res.copied} lessons moved.`+(res.na?` ${res.na} extra lessons marked N/A.`:'')+(res.leftover?` ${res.leftover} lessons stay in the old class; ${res.carriedStars} stars carried.`:'')+`\n\n⚠️ Also move the student to ${target} in Banlan.`,
-      `${res.name}: ${source} → ${target}\n⚠️ انقل الطالب أيضًا في بانلان.`);
+    p.textContent=L(`${res.name}：${source} → ${target}\n课堂记录搬了 ${res.copied} 次`+(res.na?`；新班多出的 ${res.na} 次记为 N/A（不算缺勤）`:'')+(res.leftover?`；原班多出的 ${res.leftover} 次留在原班，星星 ${res.carriedStars} 颗计入积分榜`:'')+'。\n\n'+(res.banlan?.moved?`✅ 斑斓里也已经换到 ${target}（班级码 ${res.banlan.to}），学生用原来的学号和密码进新班。`:`⚠️ 斑斓没有自动换：${res.banlan?.reason||'未知原因'}。请在斑斓里手动把这个学生换到 ${target}。`),
+      `${res.name}: ${source} → ${target}\n${res.copied} lessons moved.`+(res.na?` ${res.na} extra lessons marked N/A.`:'')+(res.leftover?` ${res.leftover} lessons stay in the old class; ${res.carriedStars} stars carried.`:'')+'\n\n'+(res.banlan?.moved?`✅ Also moved in Banlan (${res.banlan.to}).`:`⚠️ Not moved in Banlan: ${res.banlan?.reason||''}`),
+      `${res.name}: ${source} → ${target}\n`+(res.banlan?.moved?'✅ تم النقل في بانلان أيضًا.':'⚠️ انقل الطالب أيضًا في بانلان.'));
     const error=document.createElement('p');error.className='ct-error';d.panel.append(p,error);
     const foot=dialogFooter(d);const undo=button(L('撤销换班','Undo','تراجع'),async()=>{undo.disabled=true;error.textContent='';
-      try{const r=await transferRequest({action:'undo',undo:res.undo});applyRoster(findClass(r.source),r.students);applyRoster(findClass(r.target),r.targetStudents);historyTotals.clear();save();render();d.close();}
+      try{const r=await transferRequest({action:'undo',undo:res.undo});if(res.banlan?.undo)await banlanCall('banlan-move/undo',{undo:res.banlan.undo}).catch(()=>{});applyRoster(findClass(r.source),r.students);applyRoster(findClass(r.target),r.targetStudents);historyTotals.clear();save();render();d.close();}
       catch(e){error.textContent=e.message;undo.disabled=false;}},foot);
     button(L('完成','Done','تم'),()=>d.close(),foot).className='primary';
   }
