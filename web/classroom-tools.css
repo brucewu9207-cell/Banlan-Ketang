@@ -421,3 +421,17 @@ body.term-archived #termSel{background:#b08a2e!important;color:#fff!important;bo
 .nice-confirm-buttons button{min-width:110px;height:46px;padding:0 22px;font-size:17px;border-radius:10px;cursor:pointer;border:1px solid #cfd8d0;background:#fff;color:#1f2d25}
 .nice-confirm-buttons button.primary{background:#24382c;color:#fff;border-color:#24382c}
 .nice-confirm-buttons button.nice-confirm-danger{background:#c62828;color:#fff;border-color:#c62828}
+
+/* ★ 项目组标准版：卡片底部横排 Excellent / Normal / Poor，右侧一列往上让一行 */
+body #grid .stu.ct-has-levels .card-reward-actions{bottom:46px}
+body #grid .stu.ct-has-levels .card-reward-actions>.warning-choice[hidden]{display:none}
+body #grid .stu>.ct-levels{position:absolute;left:8px;right:8px;bottom:8px;z-index:3;display:grid;grid-template-columns:repeat(3,1fr);gap:6px;height:32px}
+body #grid .stu>.ct-levels>button{box-sizing:border-box;height:100%;min-height:0;margin:0;padding:2px 4px;font-size:12px;line-height:1;border-radius:7px;border:1px solid #c8d3c8;background:#fff;color:#555;white-space:nowrap}
+body #grid .stu>.ct-levels>.ct-level-poor{color:#a52b20}
+body #grid .stu>.ct-levels>.ct-level-excellent[aria-pressed="true"]{background:#e3f1d6;border:2px solid #3b6d11;color:#27500a;font-weight:700}
+body #grid .stu>.ct-levels>.ct-level-normal[aria-pressed="true"]{background:#eef0f2;border:2px solid #6b7480;color:#333;font-weight:700}
+body #grid .stu>.ct-levels>.ct-level-poor[aria-pressed="true"]{background:#fbe3e3;border:2px solid #a52b20;color:#7a1f1f;font-weight:700}
+body #grid .stu>.ct-levels>button:disabled{opacity:.4;cursor:default}
+body.ct-overview #grid .stu.ct-has-levels .card-reward-actions{bottom:34px}
+body.ct-overview #grid .stu>.ct-levels{left:5px;right:5px;bottom:5px;height:24px;gap:4px}
+body.ct-overview #grid .stu>.ct-levels>button{font-size:10px}

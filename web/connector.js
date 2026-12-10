@@ -88,6 +88,7 @@ window.niceConfirm=(text,opts={})=>new Promise(resolve=>{
     c.fixedGroups=source.fixedGroups||[];
     c.tiers=source.tiers||[];
     c.managerId=source.managerId||'';
+    c.levels=!!source.levels;  // ★ 项目组标准版：卡片底部 Excellent / Normal / Poor
     c.numbers = source.students.map((s,i)=>String(s.number||i+1));
     c.scores = c.ids.map(id=>prior.get(id)||{star:0,warn:0,att:0});
     if (!Array.isArray(c.hist)) c.hist = [];
@@ -256,7 +257,7 @@ window.niceConfirm=(text,opts={})=>new Promise(resolve=>{
     }catch(e){notice.textContent=e.message;}
   }
   function buildPayload() {
-    return {...notTaughtPayload(activeClass),class:activeClass.excelClass,date:$('lessonDate').value,lesson:Number($('lessonNumber').value),students:sourceScores.map((s,i)=>({id:activeClass.ids[i],star:s.star,crownAward:!!s.crownAward,notebookAward:!!s.notebookAward,warn:s.warn,att:s.att,warningNote:s.warningNote||'',note:s.note||''}))};
+    return {...notTaughtPayload(activeClass),class:activeClass.excelClass,date:$('lessonDate').value,lesson:Number($('lessonNumber').value),students:sourceScores.map((s,i)=>({id:activeClass.ids[i],star:s.star,crownAward:!!s.crownAward,notebookAward:!!s.notebookAward,warn:s.warn,att:s.att,warningNote:s.warningNote||'',note:s.note||'',level:s.level||''}))};
   }
   function attendanceStage(c){return c&&!c.editSession&&!completedLessons.get(readyKey(c))?.has(Number(c.lesson))&&!notTaughtPayload(c).notTaught;}
   function saveCurrentLesson() {
@@ -347,7 +348,7 @@ window.niceConfirm=(text,opts={})=>new Promise(resolve=>{
       const byId=new Map(result.students.map(x=>[String(x.id),x]));
       if(c.ids.some(id=>!byId.has(String(id))))throw Error('Excel 名单与当前班级不一致，请重新打开应用。');
       c.editSession={lesson,returnState:savedState(c)};
-      c.scores=c.ids.map(id=>{const x=byId.get(String(id));return {star:x.star,notebookAward:!!x.notebookAward,warn:x.warn,att:x.att,notTaught:String(result.header||'').includes('【未授课】'),warningNote:x.warningNote||'',note:x.note||''};});
+      c.scores=c.ids.map(id=>{const x=byId.get(String(id));return {star:x.star,notebookAward:!!x.notebookAward,warn:x.warn,att:x.att,notTaught:String(result.header||'').includes('【未授课】'),warningNote:x.warningNote||'',note:x.note||'',level:x.level||''};});
       c.hist=[];delete c.draft;c.lesson=result.lesson;c.lessonDate=result.date||localDate();
       save();render();setModeLabels();reviseModal.style.display='none';
       notice.textContent=`正在修改 ${c.excelClass} 第 ${Math.floor(lesson/2)+1} 周 · 第 ${lesson%2+1} 节`;

@@ -810,6 +810,19 @@ draw();}
       move.textContent=['换班','Class','الصف'][langIndex()];move.title=['换班级','Change class','تغيير الصف'][langIndex()];move.setAttribute('aria-label',move.title);
       move.disabled=grid.dataset.lessonReady!=='true';  // 未选课次时不可用
       move.onclick=e=>{e.stopPropagation();if(move.disabled)return;transferDialog(studentId,c.roster[index]||'');};
+      // ★ 项目组标准版：卡片底部横排 Excellent / Normal / Poor（参与分只看这个，不用警告）；没选 = Normal
+      const lv=!!c.levels;card.classList.toggle('ct-has-levels',lv);
+      const warnChoice=actions.querySelector('.warning-choice');if(warnChoice)warnChoice.hidden=lv;
+      let levelRow=card.querySelector(':scope > .ct-levels');
+      if(lv&&score){
+        if(!levelRow){levelRow=document.createElement('div');levelRow.className='ct-levels';card.append(levelRow);}
+        const off=grid.dataset.lessonReady!=='true'||score.notTaught||[1,3,4].includes(score.att),now=score.level||'normal';
+        levelRow.replaceChildren(...[['excellent','Excellent'],['normal','Normal'],['poor','Poor']].map(([k,label])=>{
+          const b=document.createElement('button');b.type='button';b.textContent=label;b.className='ct-level ct-level-'+k;
+          b.setAttribute('aria-pressed',String(!off&&now===k));b.disabled=off;
+          b.onclick=e=>{e.stopPropagation();if(b.disabled)return;score.level=k==='normal'?'':k;save();render();};
+          return b;}));
+      }else levelRow?.remove();
       let gradeBadge=card.querySelector('.ct-dynamic-grade');
       if(!gradeBadge){gradeBadge=document.createElement('div');gradeBadge.className='ct-dynamic-grade';card.append(gradeBadge);}
       const ready=grid.dataset.lessonReady==='true',live=liveGrade(saved,score,Number(c.lesson),ready),grade=live.grade,band=(grade==='—'?'':grade).charAt(0).toLowerCase();

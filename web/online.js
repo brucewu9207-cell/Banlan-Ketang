@@ -239,7 +239,8 @@
   function entry(c, r, sid) {
     const x = extraOf(r), att = ATT_OF_STATUS[r ? r.status : ''] ?? 0;
     return { id: codeOf(c, sid), att, makeup: !!r && r.status === 'makeup', crownAward: !!x.crown && (att === 0 || att === 2), star: r ? r.stars || 0 : 0,
-      warn: x.warn || (r && r.warned ? 1 : 0), notebookAward: !!x.notebook && (att === 0 || att === 2), warningNote: r ? r.warning_note || '' : '', note: r ? r.note || '' : '' };
+      warn: x.warn || (r && r.warned ? 1 : 0), notebookAward: !!x.notebook && (att === 0 || att === 2), warningNote: r ? r.warning_note || '' : '', note: r ? r.note || '' : '',
+      level: r && ['excellent', 'normal', 'poor'].includes(r.level) ? r.level : '' };
   }
   function lessonRecord(c, i) {
     const L = lessonOf(c, i);
@@ -316,7 +317,8 @@
       const notebook = !notTaught && e.notebookAward === true, crown = !notTaught && e.crownAward === true;
       if (notebook && (star < 5 || ![0, 2].includes(att))) throw Error('作业奖励需要出勤或迟到，且总积分至少为5。');
       if (crown && (![0, 2].includes(att) || star < 5 + (notebook ? 5 : 0))) throw Error('皇冠奖励需要出勤或迟到，且积分包含对应的5分。');
-      out.push({ studentId: s._id, status: STATUS_OF_ATT[att], stars: star, warn, warningNote: String(e.warningNote || '').slice(0, 1800), note: String(e.note || '').slice(0, 2000), notebook, crown });
+      out.push({ studentId: s._id, status: STATUS_OF_ATT[att], stars: star, warn, warningNote: String(e.warningNote || '').slice(0, 1800), note: String(e.note || '').slice(0, 2000), notebook, crown,
+        level: ['excellent', 'normal', 'poor'].includes(e.level) ? e.level : '' });
     }
     // 本机先改（和后台同样的规则）
     Object.assign(L, { date: p.date, not_taught: notTaught ? 1 : 0, title: notTaught ? reason : (L.not_taught ? '' : L.title) });
@@ -330,7 +332,7 @@
       } else {
         const counted = ['present', 'late'].includes(status), ex = {};
         if (x.warn) ex.warn = x.warn; if (x.notebook && counted) ex.notebook = true; if (x.crown && counted) ex.crown = true;
-        Object.assign(r, { status, stars: counted ? x.stars : 0, level: '', warned: 0, warning_note: x.warningNote, note: x.note, extra: notTaught || !Object.keys(ex).length ? '' : JSON.stringify(ex) });
+        Object.assign(r, { status, stars: counted ? x.stars : 0, level: counted && !notTaught ? x.level : '', warned: 0, warning_note: x.warningNote, note: x.note, extra: notTaught || !Object.keys(ex).length ? '' : JSON.stringify(ex) });
       }
       void joined;
     }
@@ -775,7 +777,8 @@
     'GET /api/session': () => ({ token: 'online' }),
     'GET /api/health': () => ({ app: 'classroom-starboard', build: 'online', importVersion: 2, online: true }),
     'GET /api/classes': () => ({ token: 'online', warnings: [], classes: M.classes.map(c => ({ name: c.name, students: students(c).map(({ number, name, id, row, joinDate }) => ({ number, name, id, row, joinDate })),
-      fixedGroups: M.docs['groups:' + c.id] || [], tiers: M.docs['tiers:' + c.id] || [], managerId: M.docs['manager:' + c.id] || '' })) }),
+      fixedGroups: M.docs['groups:' + c.id] || [], tiers: M.docs['tiers:' + c.id] || [], managerId: M.docs['manager:' + c.id] || '',
+      levels: ((c.d.scheme.config.participation || {}).perLesson || {}).type === 'levels' })) }),
     'GET /api/term': () => termState(),
     'GET /api/lessons': async q => { const c = await classFor(q); const l = q.get('lesson'); return lessonRecord(c, l === null ? null : Number(l)); },
     'POST /api/sync': b => sync(b),
