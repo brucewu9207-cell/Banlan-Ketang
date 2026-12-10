@@ -1,0 +1,429 @@
+/* ★ 在线测试（第 1 期） */
+.ot-bar .ot-button,.ot-section .ot-button{display:inline-block;cursor:pointer;padding:8px 14px;border:1px solid #c8d3c8;border-radius:8px;background:#fff;font-weight:600}
+.ot-bar .ot-button:hover,.ot-section .ot-button:hover{background:#f4f6f1}
+.ot-message{margin:8px 0;padding:8px 12px;border-radius:8px;background:#eef6ef;color:#1f4d2b}
+.ot-message.ot-error{background:#fdecea;color:#9b1c1c}
+.ot-intro{padding:24px;border:1px dashed #c8d3c8;border-radius:12px;color:#40534a;line-height:1.7}
+.ot-meta input[type=text]{min-width:320px}
+.ot-meta small{color:#6b7a70}
+.ot-issues{list-style:none;margin:10px 0;padding:0;display:grid;gap:6px}
+.ot-issues li{padding:7px 12px;border-radius:8px;border-left:4px solid}
+.ot-issues .ot-error{background:#fdecea;border-color:#c0392b}
+.ot-issues .ot-warn{background:#fff4ce;border-color:#9b780d}
+.ot-issues .ot-info{background:#eef3fb;border-color:#5b7fb8}
+.ot-section{margin:16px 0;padding:14px 16px;border:1px solid #dfe6df;border-radius:12px;background:#fff}
+.ot-section>header{display:flex;align-items:baseline;gap:14px;margin-bottom:6px}
+.ot-section h3{margin:0;font-size:18px}
+.ot-count{color:#1f6b3a;font-weight:600}
+.ot-count.ot-empty{color:#9b780d}
+.ot-section details{margin-top:12px}
+.ot-section summary{cursor:pointer;font-weight:600;padding:4px 0}
+.ot-table td,.ot-table th{vertical-align:middle}
+.ot-table input[type=number]{width:70px;min-width:70px}
+.ot-table audio{height:32px;max-width:240px}
+.ot-row-warn td{background:#fff8e1}
+.ot-q{margin:6px 0;line-height:1.8}
+.ot-q mark{background:#ffe9a8;padding:0 4px;border-radius:4px}
+.ot-han{font-size:20px;font-weight:600}
+.ot-thumb{width:48px;height:48px;object-fit:cover;border-radius:6px}
+input.ot-auto{background:#fff4ce !important}
+.ot-wide{min-width:360px}
+.ot-block{display:block;margin:6px 0}
+.ot-block textarea{display:block;width:100%;margin-top:4px;padding:8px;border:1px solid #c8d3c8;border-radius:6px;font:inherit}
+/* ★ 在线测试：截图校对后的版式修正 */
+.ot-table th:first-child,.ot-table td:first-child{width:56px}
+.ot-table input[type=checkbox],.ot-checks input[type=checkbox]{width:18px;height:18px;min-width:0;margin:0;padding:0;vertical-align:middle}
+.ot-table input.ot-py{max-width:220px}
+.ot-thumb{width:64px;height:64px;object-fit:contain;background:#fff;border:1px solid #e3e8e3}
+.ot-passage{min-height:0;max-height:140px;resize:vertical}
+.ot-checks{display:flex;gap:24px;flex-wrap:wrap;margin:8px 0}
+.ot-checks label{display:inline-flex;align-items:center;gap:6px;font-weight:600}
+.ot-block input.ot-wide{display:block;margin-top:4px;width:min(520px,100%);padding:8px;border:1px solid #c8d3c8;border-radius:6px;font:inherit}
+.ot-choice{display:grid;grid-template-columns:70px minmax(180px,1fr) minmax(220px,1.4fr) auto;gap:8px;align-items:center;margin:6px 0;padding:6px;border-radius:8px}
+.ot-choice input{padding:7px;border:1px solid #c8d3c8;border-radius:6px;font:inherit;min-width:0}
+
+/* ★ 在线测试 · 发布与成绩 */
+.ot-publish{border-color:#9cc9a8;background:#f7fbf7}
+.ot-publish .ot-checks input[type=text],.ot-publish .ot-checks input[type=password]{padding:8px;border:1px solid #c8d3c8;border-radius:6px;font:inherit;width:200px}
+.ot-qr-row{display:flex;gap:18px;align-items:center;flex-wrap:wrap;margin:10px 0}
+.ot-qr{cursor:zoom-in;background:#fff;padding:6px;border:1px solid #dfe6df;border-radius:8px;line-height:0}
+.ot-url{font-family:ui-monospace,Menlo,monospace;font-size:13px;word-break:break-all;color:#40534a}
+.ot-qr-big{position:fixed;inset:0;z-index:9999;background:rgba(255,255,255,.97);display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:zoom-out;font-size:20px}
+.ot-qr-big .ot-qr-svg svg{width:min(70vh,80vw);height:auto}
+.ot-mini{padding:4px 8px;font-size:13px;margin:2px}
+.ot-results td{white-space:nowrap}
+
+/* ★ 自动出题 */
+.ot-task-content{white-space:normal;max-width:420px;color:#40534a}
+button.ot-button{font:inherit}
+
+/* ★ PDF 导入勾选 */
+.ot-chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 12px}
+.ot-chip{display:inline-flex;align-items:center;gap:4px;padding:5px 10px;border:1px solid #c8d3c8;border-radius:999px;background:white;cursor:pointer;font-size:15px}
+.ot-chip-on{background:#e3f1e4;border-color:#5b9a68}
+.ot-chip input{margin:0}
+
+.ot-url a{color:#1f6b3a;word-break:break-all}
+.ot-playall{background:#1f6b3a!important;color:white!important;border-color:#1f6b3a!important;margin-right:6px}
+
+/* ★ 全部测试管理 */
+.ot-manage-btn{margin-left:auto;font-weight:700}
+.ot-manage{border:2px solid #1f6b3a!important}
+.ot-pill{display:inline-block;padding:3px 10px;border-radius:999px;font-size:13px;font-weight:700;white-space:nowrap}
+.ot-pill-open{background:#d9f3de;color:#1f6b3a}.ot-pill-closed{background:#eceeec;color:#6b766e}
+.ot-manage-actions{display:flex;gap:6px;flex-wrap:wrap}
+.ot-row-open td{background:#f6fbf7}
+/* ★ 三步式 */
+.ot-stepnav{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 16px}
+.ot-stepnav button{padding:12px 14px;border-radius:12px;border:2px solid #c8d3c8;background:#f3f6f3;font-size:16px;font-weight:800;color:#55665a;cursor:pointer}
+.ot-stepnav button.done{color:#1f6b3a;border-color:#9cc9a8;background:#eaf5ec}
+.ot-stepnav button.on{background:#1f6b3a;border-color:#1f6b3a;color:white}
+.ot-stepnav button:disabled{opacity:.45;cursor:default}
+.ot-current{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 14px;border-radius:10px;background:#f3f6f3;font-weight:700;margin-bottom:12px}
+.ot-current .ot-manage-btn{margin-left:auto}
+.ot-next{display:flex;justify-content:flex-end;margin:18px 0 4px}
+.ot-next button{font-size:17px;padding:12px 26px;border-radius:12px}
+.ot-pill-none{background:#f4f1e6;color:#8a7a4a}
+.ot-row-current td{background:#f6fbf7}
+.ot-qr-small{width:64px;cursor:zoom-in}
+.ot-qr-small svg{width:64px;height:64px}
+.ot-publish-table td{vertical-align:middle}
+/* ★ 在线测试独立页 */
+.ota{position:fixed;inset:0;z-index:26;background:#f5f5f1;display:flex;flex-direction:column;color:#25322b}
+.ota[hidden]{display:none}
+.ota-head{display:flex;align-items:center;gap:14px;padding:14px 20px;background:#1f6b3a;color:white}
+.ota-head h1{font-size:21px;margin:0 auto 0 0}
+.ota-head label{display:flex;align-items:center;gap:6px;font-weight:700}
+.ota-head select{height:38px;padding:0 12px;border-radius:8px;border:0;font:inherit;font-weight:700;min-width:120px}
+.ota-close{height:38px;padding:0 16px;border-radius:8px;border:0;background:white;color:#1f6b3a;font-weight:800;cursor:pointer}
+.ota-body{flex:1;overflow:auto;padding:18px 24px}
+.ota-host{max-width:1400px;margin:0 auto;background:white;border-radius:14px;padding:20px 24px;box-shadow:0 4px 18px #0001}
+.ot-skipped{margin:12px 0;padding:12px 16px;border:1px solid #e8d48a;border-radius:10px;background:#fffbea}
+.ot-skipped ul{margin:8px 0 10px 18px}
+.ot-skipped button{margin-right:8px}
+/* ★ 左右两栏 */
+.ota-host{max-width:1500px;padding:0;background:transparent;box-shadow:none}
+.ot-layout{display:grid;grid-template-columns:300px minmax(0,1fr);gap:18px;align-items:start}
+.ot-side{position:sticky;top:0;display:flex;flex-direction:column;gap:8px;background:white;border-radius:14px;padding:16px;box-shadow:0 4px 18px #0001;max-height:calc(100vh - 120px);overflow:auto}
+.ot-new{width:100%;height:46px;font-size:17px;border-radius:10px}
+.ot-side-unit{margin:12px 0 2px;font-size:13px;font-weight:800;color:#6b7c70;letter-spacing:.05em}
+.ot-side-item{display:flex;flex-direction:column;align-items:flex-start;gap:4px;width:100%;text-align:left;padding:10px 12px;border:2px solid #e1e8e1;border-radius:10px;background:#fbfdfb;cursor:pointer;font:inherit}
+.ot-side-item strong{font-size:16px}.ot-side-item small{color:#7a877e}
+.ot-side-item.on{border-color:#1f6b3a;background:#eaf5ec}
+.ot-side-pills{display:flex;flex-wrap:wrap;gap:4px}.ot-side-pills .ot-pill{font-size:12px;padding:2px 8px}
+.ot-main{background:white;border-radius:14px;padding:20px 24px;box-shadow:0 4px 18px #0001;min-height:60vh}
+.ot-main-title{margin:0;font-size:22px}
+.ot-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;padding-bottom:14px;border-bottom:1px solid #e6ece6}
+.ot-head-meta{margin-top:6px;color:#5b6b60;display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.ot-head-actions{display:flex;gap:8px}.ot-head-actions button{height:40px;padding:0 18px;border-radius:9px;font-weight:700}
+.ot-head-actions button.primary{background:#1f6b3a;color:white;border-color:#1f6b3a}
+.ot-tabs{display:flex;gap:6px;margin:14px 0 16px;border-bottom:2px solid #e6ece6}
+.ot-tabs button{border:0;background:none;padding:10px 22px;font-size:17px;font-weight:800;color:#6b7c70;border-bottom:3px solid transparent;margin-bottom:-2px;cursor:pointer;border-radius:0}
+.ot-tabs button.on{color:#1f6b3a;border-bottom-color:#1f6b3a}
+.ot-classchips{display:flex;align-items:center;gap:8px;margin-bottom:12px}
+.ot-classchips button{padding:6px 16px;border-radius:999px;border:1px solid #c8d3c8;background:white;font-weight:700;cursor:pointer}
+.ot-classchips button.on{background:#1f6b3a;color:white;border-color:#1f6b3a}
+.ot-main .ot-section[data-section]{border-left:6px solid #9cc9a8;border-radius:12px;margin:16px 0;padding:14px 18px;background:#fcfdfc}
+.ot-main .ot-section[data-section="listen"]{border-left-color:#3b82c4}
+.ot-main .ot-section[data-section="speak"]{border-left-color:#d08a2b}
+.ot-main .ot-section[data-section="read"]{border-left-color:#1f6b3a}
+.ot-main .ot-section[data-section="write"]{border-left-color:#b33939}
+.ot-main .ot-section[data-section]>header h3{font-size:19px}
+@media(max-width:900px){.ot-layout{grid-template-columns:1fr}.ot-side{position:static;max-height:none}}
+
+/* ★ 发布表对齐、面板去重复标题 */
+.ot-pane{margin-top:4px}
+.ot-publish-table{width:100%;table-layout:fixed}
+.ot-publish-table th:nth-child(1),.ot-publish-table td:nth-child(1){width:80px}
+.ot-publish-table th:nth-child(2),.ot-publish-table td:nth-child(2){width:28%}
+.ot-publish-table th:nth-child(3),.ot-publish-table td:nth-child(3){width:110px}
+.ot-publish-table th:nth-child(5),.ot-publish-table td:nth-child(5){width:96px;text-align:center}
+.ot-publish-table td{vertical-align:middle!important;padding:12px 10px}
+.ot-publish-table td select{width:100%}
+.ot-publish-table .ot-manage-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.ot-qr-cell .ot-qr{margin:0 auto}
+.ot-muted{color:#aab4ac}
+.ot-danger{color:#b33939!important;border-color:#e3b4b4!important}
+
+/* ★ 单栏：顶部切换试卷，标题只出现一次 */
+.ota-host{max-width:1300px}
+.ot-single{min-height:70vh}
+.ot-topbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding-bottom:14px;margin-bottom:16px;border-bottom:1px solid #e6ece6}
+.ot-topbar label{display:flex;align-items:center;gap:8px;font-weight:800;color:#55665a}
+.ot-picker{height:42px;min-width:380px;max-width:640px;padding:0 12px;border-radius:9px;border:1px solid #c8d3c8;font:inherit;font-size:15px}
+.ot-topbar button{height:42px;padding:0 18px;border-radius:9px;font-weight:700}
+.ot-topbar button.primary{background:#1f6b3a;color:white;border-color:#1f6b3a}
+.ot-topbar-gap{flex:1}
+.ot-head{display:block;padding-bottom:4px;border-bottom:0}
+.ot-title-input{width:100%;box-sizing:border-box;font-size:26px;font-weight:800;border:1px solid transparent;border-radius:8px;padding:4px 8px;margin-left:-8px;background:transparent;color:#25322b}
+.ot-title-input:hover{border-color:#d6dfd6}.ot-title-input:focus{border-color:#1f6b3a;outline:none;background:white}
+.ot-head-meta{display:flex;flex-wrap:wrap;align-items:center;gap:10px;color:#5b6b60;margin-top:6px}
+.ot-head-meta select{height:32px;border-radius:7px;border:1px solid #c8d3c8;padding:0 8px;font:inherit}
+.ot-head-meta small{color:#8a968d}
+
+.ot-head-row{display:flex;align-items:center;gap:12px}
+.ot-unit-select{height:46px;min-width:130px;padding:0 12px;border-radius:9px;border:1px solid #c8d3c8;font:inherit;font-size:17px;font-weight:800;background:#f1f8f2;color:#1f6b3a}
+.ot-head-row .ot-title-input{flex:1;margin-left:0}
+
+.ot-new-inline{height:46px;padding:0 20px;border-radius:9px;font-weight:800;white-space:nowrap;background:#1f6b3a;color:white;border:1px solid #1f6b3a;cursor:pointer}
+
+.ot-switch{height:46px;padding:0 12px;border-radius:9px;border:1px solid #c8d3c8;font:inherit;font-weight:700;background:white;color:#3e5045;max-width:220px}
+.ot-btn,.ot-btn-main{height:46px;padding:0 18px;border-radius:9px;font-weight:800;white-space:nowrap;cursor:pointer;border:1px solid #c8d3c8;background:white}
+.ot-btn-main{background:#1f6b3a;color:white;border-color:#1f6b3a}
+
+/* ★ 新建页：卡片等高对齐 */
+.ot-new-title{margin:0 0 16px!important}
+.ot-tiles{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:stretch;margin:0}
+.ot-tiles .ot-tile{box-sizing:border-box;height:100%;min-height:120px;margin:0;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:8px;padding:22px 26px;border:2px solid #c8d3c8;border-radius:14px;background:white;color:#25322b;text-align:left;font:inherit;cursor:pointer}
+.ot-tiles .ot-tile strong{font-size:20px;color:#25322b}
+.ot-tiles .ot-tile span{font-size:15px;color:#5b6b60}
+.ot-tiles .ot-tile:hover{border-color:#1f6b3a;background:#f1f8f2}
+.ot-tiles .ot-tile-main{border-color:#1f6b3a}
+.ot-tiles-note{margin:12px 0 0}
+.ot-open-row{display:flex;align-items:center;gap:12px;margin-top:22px;padding-top:18px;border-top:1px solid #e6ece6;font-weight:700;color:#55665a}
+.ot-back-row{margin-bottom:12px}
+/* ★ 先选单元 / 折叠 / 精简按钮 */
+.ot-unit-pick{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:4px 0 16px;padding:14px 16px;border:2px solid #dfe6df;border-radius:12px;background:#fcfdfc}
+.ot-unit-pick.need{border-color:#e0b44c;background:#fffaf0}
+.ot-unit-pick b{font-size:17px;margin-right:4px}
+.ot-unit-pick button{height:40px;padding:0 18px;border-radius:20px;border:1px solid #c8d3c8;background:white;font:inherit;font-weight:700;cursor:pointer}
+.ot-unit-pick button.on{background:#1f6b3a;border-color:#1f6b3a;color:white}
+.ot-step-label{font-weight:800;font-size:17px;margin:0 0 10px;color:#25322b}
+.ot-step-label.off{color:#9aa69e}
+.ot-tiles.ot-locked .ot-tile{opacity:.45;cursor:not-allowed}
+.ot-tiles.ot-locked .ot-tile:hover{border-color:#c8d3c8;background:white}
+.ot-section>header.ot-fold{cursor:pointer;user-select:none;align-items:center;margin-bottom:0}
+.ot-section>header.ot-fold:hover h3{color:#1f6b3a}
+.ot-caret{display:inline-block;width:18px;font-size:16px;color:#6b7a70}
+.ot-sec-body{margin-top:8px}
+.ot-section.ot-shut{padding-top:12px;padding-bottom:12px}
+.ot-head-row .ot-hbtn{height:46px;padding:0 20px;border-radius:9px;border:1px solid #c8d3c8;background:white;color:#25322b;font:inherit;font-weight:800;white-space:nowrap;cursor:pointer}
+.ot-head-row .ot-hbtn:hover:not(:disabled){background:#f1f8f2}
+.ot-head-row .ot-hbtn-main{background:#1f6b3a;border-color:#1f6b3a;color:white}
+.ot-head-row .ot-hbtn-main:hover:not(:disabled){background:#185730}
+.ot-head-row .ot-hbtn-ok{color:#1f6b3a;background:#f1f8f2;cursor:default}
+.ot-menu-wrap{position:relative}
+.ot-menu{position:absolute;right:0;top:52px;z-index:50;min-width:280px;max-width:420px;max-height:60vh;overflow:auto;padding:6px;background:white;border:1px solid #c8d3c8;border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.15)}
+.ot-menu-item{display:block;width:100%;text-align:left;padding:10px 12px;border:0;border-radius:8px;background:none;font:inherit;font-weight:600;color:#25322b;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ot-menu-item:hover{background:#f1f8f2}
+.ot-menu-label{padding:8px 12px 4px;font-size:13px;color:#7a877f;font-weight:700}
+.ot-menu-sep{height:1px;background:#e3e9e3;margin:6px 4px}
+.ot-menu-danger{color:#b33939}
+.ot-menu-danger:hover{background:#fbeeee}
+.ot-src-done{display:flex;align-items:center;gap:14px;margin:0 0 18px;padding:12px 16px;border:2px solid #1f6b3a;border-radius:12px;background:#f1f8f2;font-weight:700}
+.ot-src-done span{flex:1}
+.ot-src-done .ot-btn{height:38px}
+.ot-new-name{display:block;width:100%;box-sizing:border-box;margin:0 0 18px!important}
+.ot-step-label{margin-top:4px}
+.ot-new-name{font-size:20px!important;border:1px solid #c8d3c8!important;background:white!important;padding:10px 14px!important}
+.ot-page-top{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.ot-page-top h2{flex:1;margin:0}
+.ot-page-actions{display:flex;gap:10px;align-items:center}
+.ot-page-actions .ot-hbtn{height:42px;padding:0 18px;border-radius:9px;border:1px solid #c8d3c8;background:white;color:#25322b;font:inherit;font-weight:800;white-space:nowrap;cursor:pointer}
+.ot-page-actions .ot-hbtn-main{background:#1f6b3a;border-color:#1f6b3a;color:white}
+.ot-page-actions .ot-hbtn-ok{color:#1f6b3a;background:#f1f8f2;cursor:default}
+.ot-page-actions .ot-menu{top:48px}
+.ot-steptabs{margin-top:6px}
+.ot-steptabs button{font-size:17px}
+.ot-steptabs button:disabled{opacity:.4;cursor:not-allowed}
+/* ★ 进度条 */
+.ot-stepper{display:flex;list-style:none;margin:6px 0 18px;padding:0;counter-reset:none}
+.ot-stepper li{flex:1;position:relative;display:flex;justify-content:center}
+.ot-stepper li:not(:first-child)::before{content:"";position:absolute;top:22px;right:calc(50% + 26px);left:calc(-50% + 26px);height:3px;border-radius:2px;background:#dfe6df}
+.ot-stepper li.ok:not(:first-child)::before,.ot-stepper li.on:not(:first-child)::before{background:#9cc9a8}
+.ot-stepper button{display:flex;flex-direction:column;align-items:center;gap:6px;border:0;background:none;font:inherit;cursor:pointer;padding:0 6px;color:#25322b}
+.ot-stepper button:disabled{cursor:not-allowed;opacity:.45}
+.ot-dot{width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:18px;border:2px solid #c8d3c8;background:white;color:#6b7a70;box-sizing:border-box}
+.ot-stepper li.ok .ot-dot{border-color:#1f6b3a;color:#1f6b3a;background:#f1f8f2}
+.ot-stepper li.on .ot-dot{border-color:#1f6b3a;background:#1f6b3a;color:white;box-shadow:0 0 0 5px #dcefe1}
+.ot-st-text{display:flex;flex-direction:column;align-items:center;line-height:1.25}
+.ot-st-text b{font-size:16px}
+.ot-stepper li.on .ot-st-text b{color:#1f6b3a}
+.ot-st-text small{font-size:13px;color:#6b7a70;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ot-stepper button:hover:not(:disabled) .ot-dot{border-color:#1f6b3a}
+.ot-pane{padding:6px 0}
+.ot-pane-q{font-size:18px;font-weight:800;margin:4px 0 14px;color:#25322b}
+.ot-pane .ot-unit-pick{border:0;background:none;padding:0;margin:0 0 8px}
+.ot-pane .ot-unit-pick button{height:48px;padding:0 26px;font-size:17px;border-radius:24px}
+.ot-main .ot-tabs.ot-steptabs{display:none}
+.ot-unit-n{display:inline-block;margin-left:8px;min-width:20px;padding:0 6px;border-radius:10px;background:#e4efe6;color:#1f6b3a;font-size:13px;line-height:20px}
+.ot-unit-pick button.on .ot-unit-n{background:rgba(255,255,255,.25);color:white}
+.ot-unit-list{margin-top:14px;display:grid;gap:10px}
+.ot-unit-row{display:flex;align-items:center;gap:14px;padding:12px 16px;border:1px solid #dfe6df;border-radius:12px;background:white}
+.ot-unit-row.cur{border:1px solid #1f6b3a;background:#f1f8f2;margin:6px 5px;box-shadow:0 0 0 3px white,0 0 0 5px #1f6b3a,0 10px 18px rgba(31,107,58,.18)}  /* ★ 跟选中的单元按钮同一种边框 */
+.ot-unit-title{flex:1;font-weight:800;font-size:17px}
+.ot-unit-pills{display:flex;gap:6px;flex-wrap:wrap}
+.ot-unit-new{justify-self:start;height:42px}
+.ot-stray{margin-top:18px;padding:12px 16px;border:1px solid #e0b44c;border-radius:12px;background:#fffaf0}
+.ot-stray p{margin:0 0 8px}
+.ot-stray-ok{margin-top:16px}
+.ot-unit-row .ot-btn{height:38px}
+.ot-unit-row .ot-del{color:#b33939;border-color:#e3c4c4}
+.ot-unit-row .ot-del:hover:not(:disabled){background:#fbeeee}
+.ot-cur-tag{margin-left:10px;padding:1px 8px;border-radius:10px;background:#1f6b3a;color:white;font-size:12px;vertical-align:middle}
+
+/* ★ 页面大标题：单元一目了然 */
+.ot-unit-title-big{font-size:34px;font-weight:800;color:#2f6b3f;display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+.ot-unit-title-big .ot-title-sub{font-size:inherit;font-weight:inherit;color:inherit}
+
+/* ★ 单元按钮：有测试 = 实心绿；没测试 = 灰、不能点；选中的上浮 */
+.ot-unit-pick button.ot-unit-lit{background:#1f6b3a;border:1px solid #1f6b3a;color:white;transition:transform .15s,box-shadow .15s}
+.ot-unit-pick button.ot-unit-dim{border-color:#e4e7e3;background:#f6f6f3;color:#b3bab5;font-weight:600;cursor:not-allowed}
+.ot-unit-pick button.on{transform:translateY(-5px);box-shadow:0 0 0 3px white,0 0 0 5px #1f6b3a,0 10px 18px rgba(31,107,58,.35);background:#1f6b3a;border-color:#1f6b3a;color:white}
+.ot-unit-pick button.ot-unit-dim.on{background:#f6f6f3;color:#8a948e;border:2px solid #b3bab5;box-shadow:0 6px 12px rgba(0,0,0,.12)}
+.ot-unit-pick .ot-unit-add,.ot-unit-pick .ot-unit-cancel{margin-left:12px;background:white;color:#1f6b3a;border:1px dashed #1f6b3a;border-radius:24px}
+
+/* ★ 拖拽导入 */
+.ot-drop{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:130px;margin:0 0 16px;border:2.5px dashed #9bbba3;border-radius:16px;background:#f7fbf7;color:#3d5a45;cursor:pointer;text-align:center;padding:18px;transition:background .15s,border-color .15s}
+.ot-drop strong{font-size:22px;color:#1f6b3a}
+.ot-drop span{font-size:15px;color:#5b6b60}
+.ot-drop:hover{background:#eef6ef;border-color:#1f6b3a}
+.ot-drag .ot-drop,.ot-drop.ot-drag{background:#e3f1e6;border-color:#1f6b3a;border-style:solid}
+.ot-pane.ot-drag{outline:3px dashed #1f6b3a;outline-offset:6px;border-radius:12px}
+label.ot-button.ot-drag{background:#e3f1e6;border-color:#1f6b3a;outline:2px dashed #1f6b3a}
+
+.ot-drop{min-height:220px}
+.ot-alt-src{margin:6px 0 0;color:#6b7a70;font-size:14px}
+.ot-alt-src .ot-link{border:0;background:none;color:#1f6b3a;font:inherit;font-weight:600;cursor:pointer;padding:0 4px;text-decoration:underline}
+
+/* ★ 书写字迹 */
+.ot-write-dialog{width:min(760px,94vw)}
+.ot-write-list{display:flex;flex-direction:column;gap:14px;margin:10px 0}
+.ot-write-q{margin-bottom:6px}.ot-write-q span{color:#6b7a70;margin-left:6px}
+.ot-write-chars{display:flex;flex-wrap:wrap;gap:12px}
+.ot-write-char{display:flex;flex-direction:column;align-items:center;gap:4px}
+.ot-hand{width:120px;height:120px;background:#f6f6f2;border:1px solid #d9d9cf;border-radius:8px}
+.ot-hand polyline{fill:none;stroke:#1d1d1d;stroke-width:48;stroke-linecap:round;stroke-linejoin:round}
+.ot-write-score{display:flex;align-items:center;gap:14px;margin-top:8px;font-weight:700}
+.ot-write-input{width:90px;height:40px;font-size:18px;text-align:center;border:1px solid #cfd8d0;border-radius:8px}
+
+/* ★ 成绩页：干净一点的布局 */
+.ot-res-bar{display:flex;align-items:center;gap:16px;margin:6px 0 14px}
+.ot-res-state{font-size:14px;color:#6b7a70}.ot-res-state.on{color:#1f6b3a;font-weight:600}
+.ot-results{table-layout:fixed;width:100%}
+.ot-results th,.ot-results td{vertical-align:middle}
+.ot-results .ot-c-name{width:28%;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ot-results .ot-c-num{width:9%;text-align:center;font-variant-numeric:tabular-nums}
+.ot-results .ot-c-speak{width:24%;text-align:center}
+.ot-results .ot-c-write{width:11%;text-align:center}
+.ot-results .ot-c-act{width:10%;text-align:right}
+.ot-speak-cell{display:flex;gap:8px;align-items:center;justify-content:center}
+.ot-speak-sel{height:34px;border:1px solid #cfd8d0;border-radius:8px;padding:0 8px;background:#fff;font:inherit;font-size:14px;max-width:150px}
+.ot-dim{color:#9aa59e;font-size:13px}
+.ot-link-btn{border:0;background:none;color:#6b7a70;font:inherit;font-size:13px;text-decoration:underline;cursor:pointer;padding:0}
+.ot-link-btn:hover{color:#1f6b3a}
+.ot-skipped-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.ot-skipped-btns{display:flex;gap:8px}
+.ot-skipped ul{margin:8px 0 0 18px;font-size:14px}
+.ot-res-foot{margin:14px 0 0;font-size:13px;color:#7a877f}
+/* ★ 书写字迹窗口 */
+.ot-write-dialog{width:min(720px,94vw);padding:24px 28px 20px}
+.ot-wd-head{display:flex;align-items:baseline;gap:12px;margin-bottom:6px}
+.ot-wd-head h2{margin:0;font-size:22px}
+.ot-wd-sub{color:#7a877f;font-size:14px}
+.ot-write-list{gap:12px;max-height:56vh;overflow:auto;padding-right:4px}
+.ot-write-item{border:1px solid #e3e9e0;border-radius:12px;padding:12px 14px;background:#fafcf9}
+.ot-write-q{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.ot-wq-n{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:#24382c;color:#fff;font-size:13px;font-weight:700}
+.ot-wq-py{font-size:20px;font-weight:700}
+.ot-wq-ans{margin-left:auto;color:#8a958d;font-size:13px}
+.ot-write-char{margin:0;gap:6px}
+.ot-hand{width:110px;height:110px;background-color:#fff;border:1px solid #e0c7bf;border-radius:6px;background-image:linear-gradient(#f0ddd7,#f0ddd7),linear-gradient(#f0ddd7,#f0ddd7);background-size:100% 1px,1px 100%;background-position:center;background-repeat:no-repeat}
+.ot-pct{font-size:13px;font-weight:700;padding:1px 10px;border-radius:999px;background:#eef1ee;color:#5b6b60}
+.ot-pct.good{background:#e3f3e7;color:#1f6b3a}.ot-pct.mid{background:#fff1d6;color:#8a5a00}.ot-pct.low,.ot-pct.none{background:#fde6e1;color:#a4161a}
+.ot-wd-foot{display:flex;align-items:center;gap:12px;margin-top:16px;padding-top:14px;border-top:1px solid #e3e9e0}
+.ot-wd-score{display:flex;align-items:center;gap:8px;font-weight:700}
+.ot-wd-ref{color:#7a877f;font-size:13px}
+.ot-wd-gap{flex:1}
+.ot-wd-foot button{height:42px;padding:0 18px;border-radius:10px;font-size:15px;cursor:pointer;border:1px solid #cfd8d0;background:#fff}
+.ot-wd-foot button.primary{background:#24382c;color:#fff;border-color:#24382c}
+
+/* ★ 单元按钮：选中的不再上浮放大，所有按钮同一高度、排成一行；选中只换颜色加粗边 */
+.ot-pane .ot-unit-pick{align-items:stretch}
+.ot-pane .ot-unit-pick button{box-sizing:border-box;height:48px;min-width:112px;padding:0 22px;border-width:2px;transform:none!important}
+.ot-unit-pick button.on{transform:none!important;box-shadow:inset 0 0 0 2px #fff!important;outline:3px solid #1f6b3a;outline-offset:-1px}
+.ot-unit-pick button.ot-unit-lit:not(.on){background:#fff;color:#1f6b3a;border-color:#1f6b3a}
+.ot-unit-pick button.ot-unit-dim.on{outline-color:#b3bab5}
+.ot-pane .ot-unit-pick .ot-unit-add{margin-left:auto}
+
+.ot-ref-chip{font-size:12px;color:#5b6b60;background:#eef1ee;border-radius:999px;padding:2px 8px;white-space:nowrap;cursor:help}
+.ot-results .ot-c-speak{width:28%}.ot-results .ot-c-name{width:24%}
+/* ★ 成绩表：名字列加宽、可换行，不再被截成「ali r...」 */
+.ot-results .ot-c-name{width:30%!important;white-space:normal!important;overflow:visible;text-overflow:clip;line-height:1.35}
+.ot-results .ot-c-num{width:7%!important}
+.ot-results .ot-c-speak{width:29%!important}
+.ot-results .ot-c-write{width:9%!important}
+.ot-results .ot-c-act{width:10%!important}
+.ot-speak-cell{gap:6px;flex-wrap:nowrap}
+.ot-speak-sel{max-width:170px}
+.ot-speak-sel{max-width:none!important;min-width:180px}
+.ot-results .ot-c-speak{width:33%!important}.ot-results .ot-c-act{width:8%!important}.ot-results .ot-c-name{width:28%!important}
+
+/* ★ 顶部单元条（五个步骤都显示） */
+.ot-unitbar{margin:0 0 18px;padding:0 0 14px;border-bottom:1px solid #e3e9e0}
+.ot-unitbar-row{display:flex;align-items:center;gap:12px}
+.ot-unit-pick.ot-unit-top{margin:0;padding:0;border:0;background:none;flex:1}
+.ot-unit-pick.ot-unit-top button{height:44px;min-width:104px;font-size:16px}
+.ot-unit-pick button.ot-unit-dim.ot-unit-open{cursor:pointer}
+.ot-unit-pick button.ot-unit-dim.ot-unit-open:hover{border-color:#1f6b3a;color:#1f6b3a;background:#fff}
+.ot-unitbar .ot-unit-add{height:44px;padding:0 18px;border-radius:22px;border:1px dashed #1f6b3a;background:#fff;color:#1f6b3a;font-weight:700;margin:0}
+.ot-unit-tests{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px}
+.ot-unit-tests-label{color:#6b7a70;font-size:14px}
+.ot-test-chip{display:inline-flex;align-items:center;border:1px solid #cfd8d0;border-radius:10px;background:#fff;overflow:hidden}
+.ot-test-chip.on{border-color:#1f6b3a;background:#eef6ef;box-shadow:0 0 0 1px #1f6b3a}
+.ot-test-chip-main{border:0;background:none;padding:7px 12px;font:inherit;font-weight:600;display:inline-flex;align-items:center;gap:8px;cursor:pointer}
+.ot-test-chip.on .ot-test-chip-main{cursor:default;color:#1f3d2a}
+.ot-test-chip-del{border:0;border-left:1px solid #cfd8d0;background:#fff;color:#a4161a;font:inherit;font-size:13px;padding:7px 10px;cursor:pointer}
+.ot-stepper4{margin-top:6px}
+
+.ot-unit-tests-gap{flex:1}
+.ot-save-inline{margin:0}
+.ot-page-actions{display:flex;gap:10px;align-items:center}
+.ot-hbtn.ot-del-top{color:#a4161a;border-color:#efc9c2;background:#fff}
+.ot-unitbar{margin-bottom:14px}
+/* ★ 原卷 PDF 试卷：校对页 */
+.pp-row{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:8px 10px;margin:6px 0;border:1px solid #e3e9e3;border-radius:10px;background:#fff}
+.pp-row.need{background:#fff8e1;border-color:#f0d98c}
+.pp-n{font-weight:700;min-width:34px;color:#2f6b3a}
+.pp-opt{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border:2px solid #d6ded6;border-radius:10px;background:#fff;cursor:pointer;font-size:17px}
+.pp-opt:hover{border-color:#8fb89a}
+.pp-opt.on{border-color:#2e7d32;background:#e6f4e8;box-shadow:0 0 0 2px #2e7d3233}
+.pp-img{max-height:84px;max-width:140px;border-radius:6px;display:block}
+.pp-row > .pp-img{max-height:120px;max-width:220px}
+.pp-rt,.pp-sent{font-size:19px;line-height:2.3}
+.pp-rt rt,.pp-sent rt{font-size:.5em;color:#7a8580}
+.pp-blank{color:#9b780d}
+.pp-sel{font-size:17px;padding:4px 6px;margin:0 4px;border:2px dashed #c9a43a;border-radius:8px;background:#fffbea}
+.pp-sel.on{border:2px solid #2e7d32;background:#e6f4e8}
+.pp-part h4{margin:16px 0 4px;color:#2f6b3a}
+.pp-part h4 small{color:#7a8580;font-weight:400;margin-left:6px}
+.pp-bank{margin:4px 0 8px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.pp-passage{background:#fbfaf5;border-left:4px solid #c9a43a;padding:8px 12px;border-radius:8px;margin:6px 0}
+.pp-audio{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:6px 0}
+.pp-wpy{display:inline-block;min-width:80px;border-bottom:2px solid #333;text-align:center;color:#9b780d;margin:0 6px;font-size:16px}
+.pp-en{color:#6b756f}
+.pp-word{font-size:20px;width:120px;padding:4px 8px}
+.pp-num{font-size:18px;width:70px;padding:4px 6px}
+.pp-sug{background:#fff4ce;border:1px solid #d9b44a}
+.pp-big{font-size:40px;font-family:"KaiTi","STKaiti",serif}
+/* ★ 当前步骤放大，一眼看出在哪一步 */
+.ot-stepper li.on button{background:#eef7f0;border-radius:16px;padding:8px 22px 10px;box-shadow:0 2px 10px rgba(31,107,58,.15)}
+.ot-stepper li.on .ot-dot{width:60px;height:60px;font-size:26px;margin-top:-8px;box-shadow:0 0 0 7px #dcefe1}
+.ot-stepper li.on .ot-st-text b{font-size:22px}
+.ot-stepper li.on .ot-st-text small{font-size:14px;color:#1f6b3a}
+.ot-stepper li:not(.on) button{opacity:.8}
+/* ★ 2026-12-01：页面铺满屏幕；二维码列加宽不被挡；步骤条往下挪、当前步骤的浅绿底把圆完整包住，圆心和连线对齐 */
+.ota-host{max-width:none!important;margin:0 16px}
+.ot-publish-table th:nth-child(5),.ot-publish-table td:nth-child(5){width:130px}
+.ot-qr-cell{overflow:visible}
+.ot-stepper{margin:26px 0 26px}
+.ot-stepper button{padding:18px 6px 10px}
+.ot-stepper li:not(:first-child)::before{top:38.5px}
+.ot-stepper li.on button{padding:10px 28px 14px}
+.ot-stepper li.on .ot-dot{margin-top:0}
+.ot-dot{box-sizing:border-box}
+.ota-host{margin:0}
+/* ★ 二维码外框按二维码大小自动包住，四周留同样的白边 */
+.ot-qr-small{width:auto!important;display:inline-block;box-sizing:content-box;padding:8px}
+.ot-qr-small svg{display:block;width:72px;height:72px}
+.ot-qr-cell{text-align:center}

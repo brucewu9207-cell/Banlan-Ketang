@@ -118,7 +118,7 @@ async function ktGetClass(request, env, m, teacher) {
     const [st, ls, rec, as, sc, scheme] = await Promise.all([
       env.DB.prepare('SELECT id, code, name, number, note, join_date, removed, extra_stars FROM students WHERE class_id = ? AND deleted_at IS NULL ORDER BY number, name').bind(c.id).all(),
       env.DB.prepare('SELECT idx, week, slot, date, title, not_taught, learned, next_plan FROM lessons WHERE class_id = ? ORDER BY idx').bind(c.id).all(),
-      env.DB.prepare('SELECT l.idx AS lesson, r.student_id AS student, r.status, r.stars, r.level, r.warned, r.warning_note, r.note, r.updated_at FROM lesson_records r JOIN lessons l ON l.id = r.lesson_id WHERE l.class_id = ?').bind(c.id).all(),
+      env.DB.prepare('SELECT l.idx AS lesson, r.student_id AS student, r.status, r.stars, r.level, r.warned, r.warning_note, r.note, r.extra, r.updated_at FROM lesson_records r JOIN lessons l ON l.id = r.lesson_id WHERE l.class_id = ?').bind(c.id).all(),
       env.DB.prepare('SELECT id, kind, idx, title FROM assessments WHERE class_id = ? ORDER BY kind, idx').bind(c.id).all(),
       env.DB.prepare('SELECT s.assessment_id AS assessment, s.student_id AS student, s.item, s.value, s.source FROM scores s JOIN assessments a ON a.id = s.assessment_id WHERE a.class_id = ?').bind(c.id).all(),
       ktScheme(env, teacher, c.scheme_id),
@@ -299,14 +299,15 @@ async function ktRecord(request, env, m, teacher) {
     const s = await env.DB.prepare('SELECT id FROM students WHERE id = ? AND class_id = ?').bind(m[3], c.id).first(); if (!s) return ktErr('找不到这个学生', 404);
     const b = await safeJSON(request) || {};
     if (!(await ktOnce(env, teacher, b.opId))) return jsonResponse({ ok: true, duplicate: true });
-    const old = await ktRecordRow(env, l.id, s.id) || { lesson_id: l.id, student_id: s.id, status: '', stars: 0, level: '', warned: 0, warning_note: '', note: '', _none: true };
+    const old = await ktRecordRow(env, l.id, s.id) || { lesson_id: l.id, student_id: s.id, status: '', stars: 0, level: '', warned: 0, warning_note: '', note: '', extra: '', _none: true };
     const next = { status: b.status !== undefined ? b.status : old.status, level: b.level !== undefined ? b.level : old.level, warned: b.warned !== undefined ? (b.warned ? 1 : 0) : old.warned,
-      warning_note: b.warningNote != null ? String(b.warningNote).slice(0, 500) : old.warning_note, note: b.note != null ? String(b.note).slice(0, 500) : old.note };
+      warning_note: b.warningNote != null ? String(b.warningNote).slice(0, 1800) : old.warning_note, note: b.note != null ? String(b.note).slice(0, 2000) : old.note,
+      stars: b.stars !== undefined ? Math.max(0, Math.min(999, Math.trunc(Number(b.stars) || 0))) : old.stars, extra: b.extra !== undefined ? ktExtra(b.extra) : (old.extra || '') };
     if (next.status && !KT.STATUSES.includes(next.status)) return ktErr('出勤状态无效');
     if (!KT.LEVELS.includes(next.level)) return ktErr('表现等级无效');
-    await env.DB.prepare(`INSERT INTO lesson_records (lesson_id, student_id, teacher_id, status, stars, level, warned, warning_note, note, updated_at) VALUES (?,?,?,?,0,?,?,?,?,?)
-      ON CONFLICT (lesson_id, student_id) DO UPDATE SET status = excluded.status, level = excluded.level, warned = excluded.warned, warning_note = excluded.warning_note, note = excluded.note, updated_at = excluded.updated_at`)
-      .bind(l.id, s.id, teacher.id, next.status || '', next.level, next.warned, next.warning_note, next.note, ktNow()).run();
+    await env.DB.prepare(`INSERT INTO lesson_records (lesson_id, student_id, teacher_id, status, stars, level, warned, warning_note, note, extra, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)
+      ON CONFLICT (lesson_id, student_id) DO UPDATE SET status = excluded.status, stars = excluded.stars, level = excluded.level, warned = excluded.warned, warning_note = excluded.warning_note, note = excluded.note, extra = excluded.extra, updated_at = excluded.updated_at`)
+      .bind(l.id, s.id, teacher.id, next.status || '', next.stars, next.level, next.warned, next.warning_note, next.note, next.extra, ktNow()).run();
     await ktAudit(env, teacher, c.id, 'record.update', `record:${l.id}|${s.id}`, old, { ...old, ...next, _none: undefined });
     return jsonResponse({ ok: true });
   });
@@ -350,14 +351,23 @@ async function ktUndo(request, env, _m, teacher) {
     const before = e.before ? JSON.parse(e.before) : null, after = e.after ? JSON.parse(e.after) : null;
     const putRecord = row => row._none
       ? env.DB.prepare('DELETE FROM lesson_records WHERE lesson_id = ? AND student_id = ?').bind(row.lesson_id, row.student_id)
-      : env.DB.prepare(`INSERT INTO lesson_records (lesson_id, student_id, teacher_id, status, stars, level, warned, warning_note, note, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)
-          ON CONFLICT (lesson_id, student_id) DO UPDATE SET status = excluded.status, stars = excluded.stars, level = excluded.level, warned = excluded.warned, warning_note = excluded.warning_note, note = excluded.note, updated_at = excluded.updated_at`)
-        .bind(row.lesson_id, row.student_id, teacher.id, row.status || '', row.stars || 0, row.level || '', row.warned || 0, row.warning_note || '', row.note || '', ktNow());
+      : env.DB.prepare(`INSERT INTO lesson_records (lesson_id, student_id, teacher_id, status, stars, level, warned, warning_note, note, extra, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)
+          ON CONFLICT (lesson_id, student_id) DO UPDATE SET status = excluded.status, stars = excluded.stars, level = excluded.level, warned = excluded.warned, warning_note = excluded.warning_note, note = excluded.note, extra = excluded.extra, updated_at = excluded.updated_at`)
+        .bind(row.lesson_id, row.student_id, teacher.id, row.status || '', row.stars || 0, row.level || '', row.warned || 0, row.warning_note || '', row.note || '', row.extra || '', ktNow());
     const stmts = [];
     if (e.action === 'stars.add' || e.action === 'record.update') {
       const cur = await ktRecordRow(env, before.lesson_id, before.student_id);
       if (e.action === 'stars.add' && cur && after && cur.stars !== after.stars) return ktErr('这条操作之后又被修改过，不能直接撤销', 409);
       stmts.push(putRecord(before));
+    } else if (e.action === 'assessment.title') {
+      stmts.push(env.DB.prepare('UPDATE assessments SET title = ? WHERE id = ? AND teacher_id = ?').bind(before.title, e.target.slice(11), teacher.id));
+    } else if (e.action === 'lesson.save') {
+      const L = before.lesson;
+      stmts.push(env.DB.prepare('UPDATE lessons SET date = ?, not_taught = ?, title = ? WHERE id = ? AND teacher_id = ?').bind(L.date, L.not_taught, L.title, L.id, teacher.id));
+      for (const row of before.records) stmts.push(row._none ? env.DB.prepare('DELETE FROM lesson_records WHERE lesson_id = ? AND student_id = ?').bind(row.lesson_id, row.student_id)
+        : env.DB.prepare(`INSERT INTO lesson_records (lesson_id, student_id, teacher_id, status, stars, level, warned, warning_note, note, extra, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)
+          ON CONFLICT (lesson_id, student_id) DO UPDATE SET status = excluded.status, stars = excluded.stars, level = excluded.level, warned = excluded.warned, warning_note = excluded.warning_note, note = excluded.note, extra = excluded.extra, updated_at = excluded.updated_at`)
+          .bind(row.lesson_id, row.student_id, teacher.id, row.status || '', row.stars || 0, row.level || '', row.warned || 0, row.warning_note || '', row.note || '', row.extra || '', ktNow()));
     } else if (e.action === 'attendance.set') {
       for (const row of before) {
         const cur = await ktRecordRow(env, row.lesson_id, row.student_id);
@@ -467,8 +477,8 @@ async function ktImport(request, env, _m, teacher) {
     }
     for (const l of d.lessons.slice(0, KT.LESSONS)) stmts.push(env.DB.prepare('INSERT INTO lessons (id, teacher_id, class_id, idx, week, slot, date, title, not_taught, learned, next_plan) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
       .bind(`${cid}-L${l.idx}`, teacher.id, cid, l.idx, l.week || null, l.slot || null, l.date || null, String(l.title || '').slice(0, 120), l.notTaught ? 1 : 0, l.learned || '', l.next || ''));
-    for (const r of (d.records || [])) if (sid[r.student]) stmts.push(env.DB.prepare('INSERT INTO lesson_records (lesson_id, student_id, teacher_id, status, stars, level, warned, warning_note, note, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)')
-      .bind(`${cid}-L${r.lesson}`, sid[r.student], teacher.id, r.status || '', r.stars || 0, r.level || '', r.warned ? 1 : 0, r.warningNote || '', r.note || '', now));
+    for (const r of (d.records || [])) if (sid[r.student]) stmts.push(env.DB.prepare('INSERT INTO lesson_records (lesson_id, student_id, teacher_id, status, stars, level, warned, warning_note, note, extra, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
+      .bind(`${cid}-L${r.lesson}`, sid[r.student], teacher.id, r.status || '', r.stars || 0, r.level || '', r.warned ? 1 : 0, r.warningNote || '', r.note || '', ktExtra(r.extra), now));
     const aid = {};
     for (const a of (d.assessments || [])) { const id = `${cid}-${a.kind}${a.idx}`; aid[a.id] = id; stmts.push(env.DB.prepare('INSERT INTO assessments (id, teacher_id, class_id, kind, idx, title) VALUES (?,?,?,?,?,?)').bind(id, teacher.id, cid, a.kind, a.idx, a.title || '')); }
     for (const s of (d.scores || [])) if (aid[s.assessment] && sid[s.student] && KT.ITEMS.includes(s.item)) stmts.push(env.DB.prepare('INSERT INTO scores (assessment_id, student_id, teacher_id, item, value, source, updated_at) VALUES (?,?,?,?,?,?,?)')
@@ -477,6 +487,101 @@ async function ktImport(request, env, _m, teacher) {
     await ktInitLessons(env, teacher, cid);  // 补齐没有的课次和测评
     await ktAudit(env, teacher, cid, 'class.import', 'class:' + cid, null, { name: d.name, students: d.students.length });
     return jsonResponse({ id: cid, schemeId });
+  });
+}
+
+
+// ─── Mac 版页面用：一次保存一整节课（点名 + 星星 + 警告 + 备注），对应 Mac 版的「保存出勤 / 保存课堂表现」 ───
+// extra：{ warn: 警告次数, notebook: 作业本奖励, crown: 皇冠奖励 }（不参与计分，只给页面显示）
+function ktExtra(x) {
+  if (!x || typeof x !== 'object') return '';
+  const o = {};
+  if (Number.isInteger(x.warn) && x.warn > 0) o.warn = Math.min(x.warn, 99);
+  if (x.notebook === true) o.notebook = true;
+  if (x.crown === true) o.crown = true;
+  return Object.keys(o).length ? JSON.stringify(o) : '';
+}
+async function ktSaveLesson(request, env, m, teacher) {
+  return ktSafe(async () => {
+    const c = await ktClass(env, teacher, m[1]); if (!c) return ktErr('找不到这个班', 404);
+    const l = await ktLesson(env, c, m[2]); if (!l) return ktErr('课次无效');
+    const b = await safeJSON(request) || {};
+    if (!(await ktOnce(env, teacher, b.opId))) return jsonResponse({ ok: true, duplicate: true });
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(String(b.date || '')) ? b.date : null;
+    const notTaught = b.notTaught === true, stage = b.stage === 'attendance' && !notTaught ? 'attendance' : 'full';
+    const reason = String(b.reason || '').slice(0, 1000);
+    if (notTaught && !reason.trim()) return ktErr('请填写占课原因');
+    const list = Array.isArray(b.students) ? b.students : [];
+    const { results: studs } = await env.DB.prepare('SELECT id, join_date FROM students WHERE class_id = ? AND deleted_at IS NULL AND removed = 0').bind(c.id).all();
+    const given = new Map(list.map(x => [x.studentId, x]));
+    const missing = studs.filter(s => !given.has(s.id));
+    if (missing.length) return ktErr('名单和线上不一致，请刷新页面', 400, { code: 'roster', missing: missing.map(s => s.id) });
+    const now = ktNow(), stmts = [], before = [];
+    stmts.push(env.DB.prepare('UPDATE lessons SET date = ?, not_taught = ?, title = ? WHERE id = ?').bind(date || l.date, notTaught ? 1 : 0, notTaught ? reason : (l.not_taught ? '' : l.title), l.id));
+    for (const s of studs) {
+      const x = given.get(s.id), old = await ktRecordRow(env, l.id, s.id);
+      before.push(old || { lesson_id: l.id, student_id: s.id, _none: true });
+      let status = KT.STATUSES.includes(x.status) ? x.status : 'present';
+      let stars = Math.max(0, Math.min(999, Math.trunc(Number(x.stars) || 0)));
+      if (s.join_date && date && date < s.join_date) { status = 'na'; stars = 0; }
+      if (old && old.status === 'makeup' && status === 'absent') status = 'makeup';  // 保留已登记的补课
+      if (notTaught) stars = 0;
+      if (stage === 'attendance') {
+        // 只存出勤：参与分标成「待录入」，已有的星星和备注不动
+        const keepLevel = old && old.level && old.level !== 'pending' ? old.level : (['present', 'late'].includes(status) ? 'pending' : '');
+        stmts.push(env.DB.prepare(`INSERT INTO lesson_records (lesson_id, student_id, teacher_id, status, level, updated_at) VALUES (?,?,?,?,?,?)
+          ON CONFLICT (lesson_id, student_id) DO UPDATE SET status = excluded.status, level = excluded.level, updated_at = excluded.updated_at`).bind(l.id, s.id, teacher.id, status, keepLevel, now));
+      } else {
+        const counted = ['present', 'late'].includes(status);
+        const extra = notTaught ? '' : ktExtra({ warn: Math.trunc(Number(x.warn) || 0), notebook: x.notebook === true && counted, crown: x.crown === true && counted });
+        stmts.push(env.DB.prepare(`INSERT INTO lesson_records (lesson_id, student_id, teacher_id, status, stars, level, warned, warning_note, note, extra, updated_at) VALUES (?,?,?,?,?,?,0,?,?,?,?)
+          ON CONFLICT (lesson_id, student_id) DO UPDATE SET status = excluded.status, stars = excluded.stars, level = excluded.level, warned = 0, warning_note = excluded.warning_note, note = excluded.note, extra = excluded.extra, updated_at = excluded.updated_at`)
+          .bind(l.id, s.id, teacher.id, status, counted ? stars : 0, '', String(x.warningNote || '').slice(0, 1800), String(x.note || '').slice(0, 2000), extra, now));
+      }
+    }
+    await env.DB.batch(stmts);
+    await ktAudit(env, teacher, c.id, 'lesson.save', 'lesson:' + l.id, { lesson: l, records: before }, { stage, date, notTaught });
+    return jsonResponse({ ok: true });
+  });
+}
+
+// ─── 通用小文件：分组、分层、小班长、课程进度、外出卡、照片、听说分项、在线测试草稿等（每位老师自己的） ───
+const KT_DOC_KEY = /^[a-z][a-z0-9_.:-]{0,120}$/i;
+async function ktGetDocs(request, env, _m, teacher) {
+  return ktSafe(async () => {
+    const keys = (new URL(request.url).searchParams.get('keys') || '').split(',').map(k => k.trim()).filter(k => KT_DOC_KEY.test(k)).slice(0, 50);
+    const prefix = new URL(request.url).searchParams.get('prefix');
+    let rows = [];
+    if (prefix && KT_DOC_KEY.test(prefix)) rows = (await env.DB.prepare("SELECT key, value, updated_at FROM kt_docs WHERE teacher_id = ? AND key LIKE ? ESCAPE '\\'").bind(teacher.id, prefix.replace(/[\\%_]/g, '\\$&') + '%').all()).results;
+    else if (keys.length) rows = (await env.DB.prepare(`SELECT key, value, updated_at FROM kt_docs WHERE teacher_id = ? AND key IN (${keys.map(() => '?').join(',')})`).bind(teacher.id, ...keys).all()).results;
+    const docs = {}; for (const r of rows) docs[r.key] = { value: JSON.parse(r.value), updatedAt: r.updated_at };
+    return jsonResponse({ docs });
+  });
+}
+async function ktPutDoc(request, env, m, teacher) {
+  return ktSafe(async () => {
+    const key = decodeURIComponent(m[1]); if (!KT_DOC_KEY.test(key)) return ktErr('名称无效');
+    const b = await safeJSON(request) || {};
+    if (b.value === null) { await env.DB.prepare('DELETE FROM kt_docs WHERE teacher_id = ? AND key = ?').bind(teacher.id, key).run(); return jsonResponse({ ok: true }); }
+    const raw = JSON.stringify(b.value === undefined ? null : b.value);
+    if (raw.length > 1800000) return ktErr('内容太大（上限约 1.8MB）');
+    await ktEnsureTeacher(env, teacher);
+    await env.DB.prepare(`INSERT INTO kt_docs (teacher_id, key, value, updated_at) VALUES (?,?,?,?)
+      ON CONFLICT (teacher_id, key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`).bind(teacher.id, key, raw, ktNow()).run();
+    return jsonResponse({ ok: true });
+  });
+}
+
+// 测评名称（单元主题、PBL 项目名）
+async function ktAssessTitle(request, env, m, teacher) {
+  return ktSafe(async () => {
+    const c = await ktClass(env, teacher, m[1]); if (!c) return ktErr('找不到这个班', 404);
+    const a = await env.DB.prepare('SELECT * FROM assessments WHERE id = ? AND class_id = ?').bind(decodeURIComponent(m[2]), c.id).first(); if (!a) return ktErr('测评不存在', 404);
+    const b = await safeJSON(request) || {};
+    const title = String(b.title || '').slice(0, 120);
+    await env.DB.prepare('UPDATE assessments SET title = ? WHERE id = ?').bind(title, a.id).run();
+    await ktAudit(env, teacher, c.id, 'assessment.title', 'assessment:' + a.id, { title: a.title }, { title });
+    return jsonResponse({ ok: true });
   });
 }
 
@@ -501,5 +606,9 @@ const ketangRoutes = [
   { m: 'GET',    p: /^\/api\/ketang\/trash$/,                                             h: ktTrash,         auth: true },
   { m: 'POST',   p: /^\/api\/ketang\/trash\/restore$/,                                    h: ktRestore,       auth: true },
   { m: 'POST',   p: /^\/api\/ketang\/schemes$/,                                           h: ktSaveScheme,    auth: true },
+  { m: 'POST',   p: /^\/api\/ketang\/classes\/([^\/]+)\/lessons\/(\d+)\/save$/,         h: ktSaveLesson,    auth: true },
+  { m: 'PUT',    p: /^\/api\/ketang\/classes\/([^\/]+)\/assessments\/([^\/]+)$/,       h: ktAssessTitle,   auth: true },
+  { m: 'GET',    p: /^\/api\/ketang\/docs$/,                                             h: ktGetDocs,       auth: true },
+  { m: 'PUT',    p: /^\/api\/ketang\/docs\/([^\/]+)$/,                                  h: ktPutDoc,        auth: true },
   { m: 'POST',   p: /^\/api\/ketang\/pay-interest$/,                                      h: ktPayInterest,   auth: true },
 ];

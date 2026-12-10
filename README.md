@@ -4,7 +4,7 @@
 
 | 文件夹 | 内容 |
 |---|---|
-| `web/` | 老师用的网页（纯静态，部署到 Vercel，Root Directory 选 `web`） |
+| `web/` | 老师用的网页：Mac 版「课堂星星榜」页面原样搬上线，`online.js` 把页面的请求转到线上数据库（部署到 Vercel，Root Directory 选 `web`） |
 | `server/` | banlan-api 里的「斑斓课堂」模块、D1 表结构、计分引擎、测试 |
 | `tools/` | 把 Mac 版星星榜的班级导出成 JSON、和 Excel 核对分数 |
 
@@ -17,6 +17,7 @@ node --experimental-sqlite server/dev_server.js
 
 ## 注意
 
+- `web/` 里除了 `online.js`、`sw.js`、`scoring.js`，其余文件来自 Mac 版 `课堂星星榜.app/Contents/Resources`（只改了几处「Excel」字样）。Mac 版更新页面后，把这些文件复制过来即可。
 - `web/scoring.js` 是 `server/scoring.js` 的副本，两边要保持一样（改计分规则时一起改）。
 - 网页默认连 `https://banlan-api.bruce-wu9207.workers.dev`；地址后面加 `?api=...` 可以临时连别的后台。
 - Bruce 的个人方案不在仓库里，只在他自己的账号里。

@@ -1,25 +1,1425 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="zh">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>斑斓课堂</title>
-<meta name="theme-color" content="#24382c">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2324382c'/%3E%3Cpath d='M32 12l6 13 14 2-10 10 2 14-12-7-12 7 2-14-10-10 14-2z' fill='%23f2c94c'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="app.css">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>斑斓课堂 · 课堂星星榜</title>
+<script src="scoring.js"></script>
+<script src="online.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #f4f4f2;
+    --card: #ffffff;
+    --line: #d8d8d4;
+    --ink: #1c1c1a;
+    --dim: #8a8a84;
+    --star: #1f8a4c;
+    --star-bg: #d7e5ce;
+    --warn: #c0392b;
+    --warn-bg: #fbeae8;
+  }
+  body {
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    height: 100vh;
+    overflow: hidden;
+  }
+
+  /* ---------- 通用面板 ---------- */
+  .screen {
+    height: 100vh;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+  }
+  .panel {
+    width: 100%;
+    max-width: 580px;
+    max-height: 92vh;
+    overflow-y: auto;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 30px;
+  }
+  .panel h1 { font-size: 22px; margin-bottom: 6px; }
+  .panel > p { color: var(--dim); font-size: 14px; margin-bottom: 18px; line-height: 1.6; }
+  label { display: block; font-size: 13px; color: var(--dim); margin: 14px 0 5px; }
+  input[type=text], textarea {
+    width: 100%;
+    padding: 11px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    font-family: inherit;
+    font-size: 15px;
+    line-height: 1.5;
+  }
+  textarea { height: 210px; resize: vertical; }
+  .preview { margin-top: 9px; font-size: 13px; line-height: 1.5; }
+  .preview .cnt { color: var(--star); font-weight: 700; }
+  .preview .note { color: var(--dim); }
+  .pv-names {
+    margin-top: 6px;
+    display: flex; flex-wrap: wrap; gap: 4px;
+    max-height: 96px; overflow-y: auto;
+  }
+  .pv-names span {
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 2px 8px;
+    font-size: 12px;
+  }
+  .byline { margin-top: 18px; font-size: 12px; color: var(--dim); text-align: center; }
+
+  button, select {
+    font-family: inherit;
+    cursor: pointer;
+    border: 1px solid var(--line);
+    background: var(--card);
+    color: var(--ink);
+    border-radius: 8px;
+    padding: 9px 14px;
+    font-size: 14px;
+  }
+  button:hover { background: #ececea; }
+  .primary { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .primary:hover { background: #000; }
+  .danger { color: var(--warn); border-color: #e8c4bf; }
+  .danger:hover { background: var(--warn-bg); }
+  .clearall-wrap { text-align: center; margin-top: 16px; }
+  .linklike {
+    border: none; background: none; padding: 4px;
+    color: var(--dim); font-size: 12px;
+    text-decoration: underline; text-underline-offset: 3px;
+  }
+  .linklike:hover { background: none; color: var(--warn); }
+  .wide { width: 100%; padding: 14px; font-size: 16px; margin-top: 18px; }
+  .row { display: flex; gap: 8px; margin-top: 14px; }
+  .row button { flex: 1; }
+
+  /* ---------- 看板 ---------- */
+  #board { height: 100vh; display: none; flex-direction: column; }
+  .bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 14px;
+    border-bottom: 1px solid var(--line);
+    background: var(--card);
+    flex: 0 0 auto;
+  }
+  .bar .spacer { flex: 1; }
+  .bar .hint { color: var(--dim); font-size: 13px; }
+  .bar .lbl { color: var(--dim); font-size: 13px; margin-right: -3px; }
+  #classSel {
+    font-weight: 700;
+    font-size: 15px;
+    padding: 9px 8px;
+    border-color: var(--ink);
+    max-width: 190px;
+  }
+  .ico { width: auto; min-width: 36px; padding: 9px 14px; text-align: center; white-space: nowrap; }
+
+  .grid {
+    flex: 1 1 auto;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+    gap: 9px;
+    padding: 11px;
+    overflow: hidden;
+  }
+
+  .stu {
+    position: relative;
+    background: var(--card);
+    border: 2px solid var(--line);
+    border-radius: 12px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 8px 10px;
+    cursor: pointer;
+    user-select: none;
+    transition: transform .08s, background .15s, border-color .15s;
+    min-height: 0;
+  }
+  .stu:active { transform: scale(.97); }
+  .stu .first {
+    font-size: clamp(18px, 2.1vw, 34px);
+    font-weight: 700;
+    line-height: 1.1;
+    text-align: center;
+    word-break: break-word;
+  }
+  .stu .rest {
+    font-size: clamp(11px, 1vw, 15px);
+    color: #1c1c1a;
+    margin-top: 2px;
+    text-align: center;
+    line-height: 1.2;
+  }
+  .stu .tally {
+    margin-top: 6px;
+    font-size: clamp(13px, 1.3vw, 20px);
+    font-weight: 700;
+    letter-spacing: 1px;
+    min-height: 1.2em;
+  }
+  .stu.has-star { background: var(--star-bg); border-color: var(--star); }
+  .stu.has-star .tally { color: var(--star); }
+  .stu.has-warn { background: var(--warn-bg); border-color: var(--warn); }
+  .stu.has-warn .tally { color: var(--warn); }
+
+  .flag {
+    position: absolute;
+    top: 5px; right: 5px;
+    width: 30px; height: 30px;
+    border-radius: 50%;
+    border: 1px solid var(--line);
+    background: #fff;
+    color: var(--dim);
+    font-size: 15px;
+    line-height: 1;
+    display: flex; align-items: center; justify-content: center;
+    opacity: .35;
+    padding: 0;
+  }
+  .stu:hover .flag { opacity: 1; }
+  .flag:hover { background: var(--warn); border-color: var(--warn); color: #fff; }
+  .stu.has-warn .flag { opacity: 1; background: var(--warn); border-color: var(--warn); color: #fff; }
+
+  .absflag {
+    position: absolute;
+    top: 5px; left: 5px;
+    width: 30px; height: 30px;
+    border-radius: 50%;
+    border: 1px solid var(--line);
+    background: #fff;
+    color: var(--dim);
+    font-size: 13px;
+    line-height: 1;
+    display: flex; align-items: center; justify-content: center;
+    opacity: .35;
+    padding: 0;
+  }
+  .stu:hover .absflag { opacity: 1; }
+  .absflag:hover { background: var(--dim); border-color: var(--dim); color: #fff; }
+  /* 缺勤：斜纹+虚线边+文字标注——投影仪上颜色会褪,纹理和文字不会 */
+  .stu.is-abs {
+    background: repeating-linear-gradient(45deg, #efefeb 0 10px, #b3b3ad 10px 20px);
+    border-style: dashed;
+    border-color: #b8b8b3;
+  }
+  .stu.is-abs .first, .stu.is-abs .rest { color: #a6a6a1; }
+  .stu.is-abs .tally { color: var(--dim); letter-spacing: 3px; }
+  .stu.is-abs .absflag { opacity: 1; background: var(--dim); border-color: var(--dim); color: #fff; }
+  .stu.is-late, .stu.is-late.has-star { background: #fceca6; border-color: #c49a24; }
+  .stu.is-late .absflag { opacity: 1; background: #d9a441; border-color: #d9a441; color: #fff; }
+  .stu.warn3 { border-width: 3px; background: #f8d9d4; }
+  .w3badge[hidden] { display: none; }
+  .w3badge {
+    display: inline-flex; align-items: center;
+    margin-left: 8px; padding: 2px 9px;
+    background: var(--warn); color: #fff;
+    border-radius: 9px;
+    font-size: .42em; font-weight: 700;
+    vertical-align: middle;
+    letter-spacing: 1px;
+  }
+
+  /* ---------- 浮层 / 小结 ---------- */
+  .modal {
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,.5);
+    display: none;
+    align-items: center; justify-content: center;
+    padding: 24px;
+    z-index: 10;
+  }
+  .steps { list-style: none; }
+  .steps li {
+    display: flex; gap: 12px;
+    padding: 11px 0;
+    border-bottom: 1px solid #f0f0ee;
+    font-size: 15px; line-height: 1.5;
+  }
+  .steps li:last-child { border-bottom: 0; }
+  .steps .n {
+    flex: 0 0 26px; height: 26px;
+    border-radius: 50%;
+    background: var(--ink); color: #fff;
+    font-size: 13px; font-weight: 700;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .steps b { color: var(--ink); }
+  .steps .sub { color: var(--dim); font-size: 13px; }
+  .attendance-overview-grid { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:18px 0; }
+  .attendance-overview-group { border:1px solid var(--line);border-radius:10px;padding:14px;background:var(--bg); }
+  .attendance-overview-group.attendance-state-0 { background:var(--star-bg);border-color:var(--star); }
+  .attendance-overview-group.attendance-state-2 { background:#fceca6;border-color:#c49a24; }
+  .attendance-overview-group.attendance-state-1 { background:#d6d6d2;border-color:#858580; }
+  .attendance-overview-group.attendance-state-3 { background:#ffc7ce;border-color:#d66b79; }
+  .attendance-overview-group h2 { margin:0 0 8px;font-size:16px; }
+  .attendance-overview-group ul { margin:0;padding-inline-start:22px;max-height:180px;overflow:auto;line-height:1.7; }
+  .attendance-overview-empty { color:var(--dim);list-style:none;margin-inline-start:-22px; }
+  #attendance-summary { display:none; }
+  @media(max-width:620px){.attendance-overview-grid{grid-template-columns:1fr}}
+  /* ★ 今日出勤 */
+  .today-meta { display:flex;align-items:center;gap:12px;flex-wrap:wrap;color:var(--dim); }
+  .today-meta input { font:inherit;padding:4px 8px;border:1px solid var(--line);border-radius:8px; }
+  .today-attendance { margin:14px 0 18px;max-height:62vh;overflow:auto;display:grid;gap:12px; }
+  .today-class { border:1px solid var(--line);border-radius:10px;padding:12px 14px;background:var(--bg); }
+  .today-class h2 { margin:0 0 6px;font-size:18px;text-align:center; }
+  .today-lesson { padding:8px 0;border-top:1px dashed var(--line); }
+  .today-lesson:first-of-type { border-top:0; }
+  .today-lesson h3 { margin:0 0 4px;font-size:15px;font-weight:700; }
+  .today-row { margin:6px 0;line-height:1.6;border:1px solid var(--line);border-radius:10px;padding:8px 12px; }
+  .today-row b { display:block; }
+  .today-row.state-1 { background:#d6d6d2;border-color:#858580; }
+  .today-row.state-2 { background:#fceca6;border-color:#c49a24; }
+  .today-row.state-3 { background:#ffc7ce;border-color:#d66b79; }
+  .today-row.today-ok { background:var(--star-bg);border-color:var(--star); }
+  .today-names li { break-inside:avoid; }
+  .today-names { margin:2px 0 6px;padding-inline-start:22px;columns:2;column-gap:24px; }
+  @media(max-width:620px){.today-names{columns:1}}
+  .today-row.state-1 b { color:#333; } .today-row.state-2 b { color:#7a5a0c; } .today-row.state-3 b { color:#a01d2e; }
+  .today-ok { color:var(--star); }
+  .today-empty { color:var(--dim);font-size:14px; }
+
+  .sumline {
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 14px;
+    font-size: 16px; line-height: 1.8;
+    background: var(--bg);
+  }
+  .sumline b.s { color: var(--star); }
+  .sumline b.w { color: var(--warn); }
+  .sumline b.b { color: #96650a; }
+
+  #author-credit { position:fixed; right:14px; bottom:5px; z-index:16; padding:0; color:#74746e; background:#edf4ee; font-size:11px; line-height:16px; text-align:right; direction:ltr; user-select:text; }
+  #author-credit span { display:inline-block; }
+</style>
 </head>
 <body>
-<header id="top">
-  <a href="#/" class="brand">★ 斑斓课堂</a>
-  <span id="crumb"></span>
-  <span class="grow"></span>
-  <span id="net" class="net" hidden></span>
-  <span id="who"></span>
-</header>
-<main id="app"><p class="muted center">加载中…</p></main>
-<div id="modal" class="modal" hidden><div class="sheet" role="dialog" aria-modal="true"></div></div>
-<div id="toast" class="toast" hidden></div>
-<script src="scoring.js"></script>
-<script src="app.js"></script>
+
+<!-- ============ 设置 ============ -->
+<div class="screen" id="setup">
+  <div class="panel">
+    <h1 id="setupTitle" style="text-align:center">添加班级</h1>
+
+    <label>班级名称（比如 6A、Grade 4-2）</label>
+    <input type="text" id="clsName" placeholder="6A">
+
+    <div style="margin:16px 0 8px"><button type="button" id="importRoster">导入名单</button><input id="rosterFile" type="file" hidden accept=".pdf,.doc,.docx,.rtf,.xlsx,.csv,.tsv,.txt,.png,.jpg,.jpeg,.heic,.tif,.tiff,.bmp,.webp"><span id="importStatus" role="status" style="margin-left:8px;font-size:12px"></span></div>
+    <textarea id="names" placeholder="Khalifa Al Mansoori&#10;Fatima Al Zaabi&#10;Ahmed Al Nuaimi&#10;Mariam Al Shamsi&#10;Saeed Al Ketbi&#10;Noura Al Suwaidi"></textarea>
+    <div class="preview" id="pv" style="display:none">
+      <span class="cnt" id="pvCnt"></span> <span class="note" id="pvNote"></span>
+      <div class="pv-names" id="pvNames"></div>
+    </div>
+
+    <button class="primary wide" id="save">保存，开始上课</button>
+    <div class="row">
+      <button id="cancel">取消</button>
+      <button class="danger" id="delCls">删除这个班</button>
+    </div>
+    <div class="clearall-wrap" id="clearWrap">
+      <button class="linklike" id="clearAll">彻底清空全部班级，从头开始</button>
+    </div>
+    <div class="byline">Designed by Dr. Zhou Fang · v2.9.5</div>
+  </div>
+</div>
+
+<!-- ============ 看板 ============ -->
+<div id="board">
+  <div class="bar">
+    <span class="lbl">班级</span>
+    <select id="classSel" title="切换班级，或新建一个班"></select>
+    <button id="undo" hidden>↩ 撤销</button>
+    <div id="languageSwitch" class="language-switch" role="group" aria-label="学生界面语言">
+      <button type="button" data-language="zh" aria-pressed="true">中文</button>
+      <button type="button" data-language="en" aria-pressed="false">EN</button>
+      <button type="button" data-language="ar" aria-pressed="false" lang="ar" dir="rtl">العربية</button>
+    </div>
+    <button id="resetBtn" title="清空本班所有星星和警告，从头开始">🧹 重置</button>
+    <button id="attendanceOverviewButton">📋 今日出勤</button>
+    <span class="hint">点名字 = ⭐　姓名上方直接选择考勤；点“警告”增加一次并选择内容</span>
+    <span class="spacer"></span>
+    <button class="ico" id="help" title="使用指南">📖 使用指南</button>
+    <button class="primary" id="finish">下课小结</button>
+  </div>
+  <div id="attendance-summary" aria-live="polite"></div>
+  <div class="grid" id="grid"></div>
+  <footer id="author-credit" lang="en"><span>Created by Dr. Zhou Fang</span> <span>(Developed by Wu Junhua)</span></footer>
+</div>
+
+<!-- ============ 首次浮层 ============ -->
+<div class="modal" id="guide">
+  <div class="panel">
+    <h1 id="guideTitle"></h1>
+    <p id="guideIntro"></p>
+    <ol class="steps" id="guideSteps"></ol>
+    <button class="primary wide" id="guideOk"></button>
+  </div>
+</div>
+
+<div class="modal" id="attendanceOverviewModal" role="dialog" aria-modal="true">
+  <div class="panel" style="max-width:760px">
+    <h1 id="attendanceOverviewTitle"></h1>
+    <p id="attendanceOverviewMeta" class="today-meta"><input type="date" id="attendanceOverviewDate"><span id="attendanceOverviewHint"></span></p>
+    <div class="today-attendance" id="attendanceOverviewGrid"></div>
+    <button class="primary wide" id="attendanceOverviewClose"></button>
+  </div>
+</div>
+
+<!-- ============ 下课小结 ============ -->
+<div class="modal" id="summary">
+  <div class="panel">
+    <h1>本节课小结</h1>
+    <p>只需在「课堂记录与成绩跟踪表」里标记本页的学生表现（优秀或者不合格），其他学生的表现不用特意记录——Excel 工作表中未填写的部分都是默认正常出勤、正常表现，会自动按“Normal”计分。</p>
+    <div class="sumline" id="sumtext"></div>
+    <div class="row">
+      <button id="download">⤓ 下载留痕</button>
+      <button id="copy">复制</button>
+      <button id="back">继续上课</button>
+    </div>
+    <button class="primary wide" id="next">下课，清空星星</button>
+  </div>
+</div>
+
+<script>
+const KEY = 'starboard.v2';
+
+// data = { classes:[{name, roster:[full], scores:[{star,warn}], hist:[json]}], active:0 }
+// hist = 该班的撤销栈，随 localStorage 持久化：刷新、切班都不丢
+let data = { classes: [], active: 0 };
+let editingNew = false;
+let uiLanguage = 'zh';
+
+const CLASSROOM_LANGUAGE = {
+  zh: {
+    attendance:['出勤','缺勤','迟到','未进班','N/A 尚未转入'], warning:'警告', reset:'🧹 重置', editRoster:'改名单',
+    editRecord:'✏️ 改记录', cancelEdit:'放弃修改', records:'📊 总表', saveExcel:'保存', updateRecord:'更新课堂记录',
+    chooseLesson:'选择周次/课次', lessonLabel:(week,period)=>`第 ${week} 周 · 第 ${period} 节`,
+    summary:(total,present,missing,absent)=>`总人数：${total}　出勤人数：${present}　缺勤：${missing}人（缺勤${absent}＋`,
+    outsideCount:count=>`未进班${count}`, summaryClose:'）', summaryTitle:'出勤人数包含迟到学生', attendanceOverview:'📋 今日出勤', attendanceOverviewTitle:'今日出勤', noStudents:'无', close:'关闭'
+  },
+  en: {
+    attendance:['Present','Absent','Late','Outside','N/A Not enrolled yet'], warning:'Warning', reset:'🧹 Reset', editRoster:'Edit roster',
+    editRecord:'✏️ Edit record', cancelEdit:'Cancel editing', records:'📊 Sheet', saveExcel:'Save', updateRecord:'Update record',
+    chooseLesson:'Select week/class', lessonLabel:(week,period)=>`Week ${week} · Class ${period}`,
+    summary:(total,present,missing,absent)=>`Total: ${total}　Present: ${present}　Absent: ${missing} (A ${absent} + `,
+    outsideCount:count=>`Outside ${count}`, summaryClose:')', summaryTitle:'Present includes late students', attendanceOverview:'📋 Today', attendanceOverviewTitle:'Today\'s Attendance', noStudents:'None', close:'Close'
+  },
+  ar: {
+    attendance:['حاضر','غائب','متأخر','خارج الصف','N/A لم ينضم بعد'], warning:'تحذير', reset:'🧹 ضبط', editRoster:'تعديل القائمة',
+    editRecord:'✏️ تعديل السجل', cancelEdit:'إلغاء التعديل', records:'📊 الجدول', saveExcel:'حفظ', updateRecord:'تحديث السجل',
+    chooseLesson:'اختر الأسبوع/الحصة', lessonLabel:(week,period)=>`الأسبوع ${week} · الحصة ${period}`,
+    summary:(total,present,missing,absent)=>`المجموع: ${total}　الحاضرون: ${present}　الغياب: ${missing} (غائب ${absent} + `,
+    outsideCount:count=>`خارج الصف ${count}`, summaryClose:')', summaryTitle:'يشمل عدد الحاضرين الطلاب المتأخرين', attendanceOverview:'📋 حضور اليوم', attendanceOverviewTitle:'حضور اليوم', noStudents:'لا أحد', close:'إغلاق'
+  }
+};
+window.classroomText = key => CLASSROOM_LANGUAGE[uiLanguage]?.[key] || CLASSROOM_LANGUAGE.zh[key] || key;
+
+const CLASSROOM_GUIDE = {
+  zh:{title:'课堂星星榜 · 怎么用',intro:'名单、出勤、星星和警告，六步完成课堂记录。',ok:'知道了，开始上课',help:'使用指南',steps:[
+    ['📥 先导入名单','新建班级时填写班名，点击“导入名单”选择文件。支持 PDF、Word、Excel、表格或文本、图片。核对姓名、学号和顺序后保存。'],
+    ['📅 选择班级和课次','确认顶部的班级、日期和课次，再开始记录。每个班的数据独立保存。'],
+    ['👤 记录出勤','在姓名上方直接选择出勤、缺勤、迟到或未进班。缺勤或未进班时不能加星和警告。'],
+    ['⭐ 🏅 🏆 加星与删减','点击学生姓名加一颗星：5 颗星变成一枚奖牌，10 颗星变成一座奖杯。点击已显示的星星、奖牌或奖杯，可逐颗减掉该生的星星。'],
+    ['⚠️ 记录或取消警告','点击“警告”，可选择常见原因，也可自己填写。再次点击已选中的警告选项并确认，即可取消这一次警告。'],
+    ['💾 核对并保存','记录需要重来可点“重置”；旧课次可用“改记录”修改。下课前先关闭 Excel 中打开的班级文件，再点击“保存”。']
+  ]},
+  en:{title:'Classroom Starboard · Quick Guide',intro:'Rosters, attendance, stars and warnings—in six steps.',ok:'Got it, start class',help:'Guide',steps:[
+    ['📥 Import the roster first','Enter the class name and select Import Roster. It supports PDF, Word, Excel, spreadsheet or text files, and images. Check names, IDs and order, then save.'],
+    ['📅 Choose the class and lesson','Confirm the class, date and lesson at the top before recording. Each class is stored separately.'],
+    ['👤 Record attendance','Choose Present, Absent, Late or Outside above each name. Stars and warnings are disabled for absent or outside students.'],
+    ['⭐ 🏅 🏆 Add or remove stars','Select a student’s name to add one star. Five stars become a medal; ten stars become a trophy. Select a displayed star, medal or trophy to remove one star from that student.'],
+    ['⚠️ Record or cancel a warning','Select Warning to choose a common reason or enter your own. Select an active warning option again and confirm to cancel that warning.'],
+    ['💾 Review and save','Use Reset to restart the lesson, or Edit Record to correct an earlier lesson. Close the class workbook in Excel, then select Save.']
+  ]},
+  ar:{title:'لوحة نجوم الصف · دليل سريع',intro:'القائمة والحضور والنجوم والتحذيرات في ست خطوات.',ok:'فهمت، ابدأ الحصة',help:'دليل',steps:[
+    ['📥 استورد قائمة الطلاب أولًا','اكتب اسم الصف واضغط استيراد القائمة. يدعم PDF وWord وExcel وملفات الجداول أو النصوص والصور. راجع الأسماء والأرقام والترتيب ثم احفظ.'],
+    ['📅 اختر الصف والحصة','تحقق من الصف والتاريخ والحصة في الأعلى قبل التسجيل. تُحفظ بيانات كل صف بصورة مستقلة.'],
+    ['👤 سجّل الحضور','اختر حاضر أو غائب أو متأخر أو خارج الصف فوق كل اسم. لا يمكن إضافة نجمة أو تحذير للغائب أو من هو خارج الصف.'],
+    ['⭐ 🏅 🏆 أضف النجوم أو أنقصها','اضغط اسم الطالب لإضافة نجمة. تتحول خمس نجوم إلى ميدالية، وعشر نجوم إلى كأس. اضغط النجمة أو الميدالية أو الكأس الظاهر لإنقاص نجمة واحدة من الطالب.'],
+    ['⚠️ سجّل التحذير أو ألغِه','اضغط تحذير واختر سببًا شائعًا أو اكتب سببك. اضغط خيار التحذير المحدد مرة أخرى ثم أكد لإلغاء ذلك التحذير.'],
+    ['💾 راجع واحفظ','استخدم إعادة الضبط لبدء الحصة من جديد، أو تعديل السجل لتصحيح حصة سابقة. أغلق ملف الصف في Excel ثم اضغط حفظ.']
+  ]}
+};
+
+const $ = id => document.getElementById(id);
+const cur = () => data.classes[data.active];
+
+// 页面内自绘确认框：不依赖浏览器原生 confirm（原生弹窗可能被浏览器抑制而静默失败）
+function ask(msg, onYes) {
+  const wrap = document.createElement('div');
+  wrap.className = 'modal';
+  wrap.style.display = 'flex';
+  wrap.style.zIndex = 50;
+  wrap.innerHTML = '<div class="panel" style="width:min(760px,94vw);max-width:760px;padding:40px">' +
+    '<p style="font-size:22px;line-height:1.8;color:var(--ink);white-space:pre-line;overflow-wrap:anywhere;margin-bottom:28px"></p>' +
+    '<div class="row"><button class="ask-no">取消</button><button class="primary ask-yes">确定</button></div></div>';
+  wrap.querySelector('p').textContent = msg;
+  wrap.querySelector('.ask-no').onclick = () => wrap.remove();
+  wrap.querySelector('.ask-yes').onclick = () => { wrap.remove(); onYes(); };
+  document.body.appendChild(wrap);
+}
+
+// 解析名单：容忍从 Excel 整块复制（姓名+学号两列、行首序号），只留名字
+function parseNames(text) {
+  let stripped = false;
+  const names = text.split('\n').map(line => {
+    let s = line.replace(/\t/g, ' ').trim();
+    if (!s) return '';
+    const before = s;
+    s = s.replace(/^\d+[\s.、)\-]*/, '').trim();   // 行首序号/学号
+    s = s.replace(/\s+\d+$/, '').trim();           // 行尾学号列
+    if (s !== before) stripped = true;
+    return s;
+  }).filter(Boolean);
+  return { names, stripped };
+}
+
+// 贴名单时的实时预览：识别到几个人、每人一张什么卡，贴完立刻看见
+function updatePreview() {
+  const { names, stripped } = parseNames($('names').value);
+  const pv = $('pv');
+  if (!names.length) { pv.style.display = 'none'; return; }
+  pv.style.display = '';
+  $('pvCnt').textContent = '识别到 ' + names.length + ' 人 ✓';
+  $('pvNote').textContent = stripped
+    ? '学号/序号已自动去掉，保存的就是下面这些名字'
+    : '保存后一人一张卡，就是下面这些名字';
+  const box = $('pvNames');
+  box.innerHTML = '';
+  names.forEach((n,i) => {
+    const s = document.createElement('span');
+    s.textContent = (i+1)+'. '+n;
+    box.appendChild(s);
+  });
+}
+
+function splitName(full) {
+  const p = full.trim().split(/\s+/);
+  return { first: p.slice(0, 2).join(' '), rest: p.slice(2, -1).join(' '), last: p.length > 2 ? p[p.length - 1] : '' };
+}
+function save() { localStorage.setItem(KEY, JSON.stringify(data)); }
+
+function load() {
+  try {
+    const d = JSON.parse(localStorage.getItem(KEY) || 'null');
+    if (d && d.classes && d.classes.length) {
+      data = d;
+      data.classes.forEach(c => {
+        if (!Array.isArray(c.hist)) c.hist = [];
+        // 兼容旧存档：warn 布尔→次数，abs 布尔→att 三态
+        c.scores.forEach(s => {
+          if (typeof s.warn === 'boolean') s.warn = s.warn ? 1 : 0;
+          if (s.warn === undefined) s.warn = 0;
+          if (s.att === undefined) s.att = s.abs ? 1 : 0;
+          delete s.abs;
+        });
+      });
+      return true;
+    }
+  } catch {}
+  // 从旧版（单班）迁移
+  try {
+    const old = JSON.parse(localStorage.getItem('cls.roster') || '[]');
+    if (old.length) {
+      data = { classes: [{ name: '我的班级', roster: old, scores: old.map(() => ({ star: 0, warn: 0, att: 0 })), hist: [] }], active: 0 };
+      save();
+      return true;
+    }
+  } catch {}
+  return false;
+}
+
+function show(which) {
+  $('setup').style.display = which === 'setup' ? 'flex' : 'none';
+  $('board').style.display = which === 'board' ? 'flex' : 'none';
+}
+
+function renderClassSel() {
+  const sel = $('classSel');
+  sel.innerHTML = '';
+  data.classes.forEach((c, i) => {
+    const o = document.createElement('option');
+    o.value = i; o.textContent = c.name;
+    sel.appendChild(o);
+  });
+  const o = document.createElement('option');
+  o.value = 'new'; o.textContent = '＋ 新建班级…';
+  sel.appendChild(o);
+  sel.value = data.active;
+}
+
+function fitStudentNames() {
+  document.querySelectorAll('#grid .first, #grid .rest').forEach(line=>{
+    line.style.fontSize='';
+    const available=line.clientWidth;
+    if(!available)return;
+    let size=parseFloat(getComputedStyle(line).fontSize);
+    while(line.scrollWidth>available && size>1){
+      size-=0.5;
+      line.style.fontSize=size+'px';
+    }
+  });
+}
+window.addEventListener('resize',()=>requestAnimationFrame(fitStudentNames));
+document.fonts.ready.then(()=>requestAnimationFrame(fitStudentNames));
+
+function renderClassroomGuide(){
+  const copy=CLASSROOM_GUIDE[uiLanguage]||CLASSROOM_GUIDE.zh;
+  const guide=$('guide');
+  guide.lang=uiLanguage==='ar'?'ar':uiLanguage;
+  guide.dir=uiLanguage==='ar'?'rtl':'ltr';
+  $('guideTitle').textContent=copy.title;
+  $('guideIntro').textContent=copy.intro;
+  $('guideOk').textContent=copy.ok;
+  $('help').textContent='📖 '+copy.help;
+  $('help').title=copy.help;
+  $('guideSteps').replaceChildren(...copy.steps.map(([title,body],index)=>{
+    const item=document.createElement('li'),number=document.createElement('span'),content=document.createElement('div'),heading=document.createElement('b'),detail=document.createElement('span');
+    number.className='n';number.textContent=String(index+1);heading.textContent=title;detail.className='sub';detail.textContent=body;
+    content.append(heading,document.createElement('br'),detail);item.append(number,content);return item;
+  }));
+}
+
+// ★ 今日出勤：直接读取各班当天已保存 的出勤，不必切换班级或选择课次
+let attendanceOverviewRequest=0;
+function localDayString(){const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;}
+async function renderAttendanceOverview(){
+  const language=CLASSROOM_LANGUAGE[uiLanguage];
+  const words={zh:{hint:'仅显示已保存 的记录（保存出勤后即可看到）',loading:'正在读取…',allPresent:'全部出勤',present:(p,t)=>`出勤 ${p}/${t}`,none:'该日无记录：',noneAll:'该日还没有任何班级保存出勤。',madeUp:'已补课',error:'读取失败：'},
+    en:{hint:'Shows records saved to Excel (visible after saving attendance)',loading:'Loading…',allPresent:'All present',present:(p,t)=>`Present ${p}/${t}`,none:'No records: ',noneAll:'No class has saved attendance for this date.',madeUp:'made up',error:'Could not load: '},
+    ar:{hint:'يعرض السجلات المحفوظة في Excel فقط',loading:'جارٍ التحميل…',allPresent:'الجميع حاضر',present:(p,t)=>`الحضور ${p}/${t}`,none:'لا سجلات: ',noneAll:'لم يحفظ أي صف الحضور لهذا اليوم.',madeUp:'تم التعويض',error:'تعذر التحميل: '}}[uiLanguage]||{};
+  const modal=$('attendanceOverviewModal');
+  modal.lang=uiLanguage==='ar'?'ar':uiLanguage;modal.dir=uiLanguage==='ar'?'rtl':'ltr';
+  $('attendanceOverviewTitle').textContent=language.attendanceOverviewTitle;
+  $('attendanceOverviewClose').textContent=language.close;
+  $('attendanceOverviewHint').textContent=words.hint;
+  const dateInput=$('attendanceOverviewDate');if(!dateInput.value)dateInput.value=localDayString();
+  const box=$('attendanceOverviewGrid'),request=++attendanceOverviewRequest;
+  if(!box.childElementCount){const p=document.createElement('p');p.className='today-empty';p.textContent=words.loading;box.replaceChildren(p);}
+  let data;
+  try{
+    const response=await fetch('/api/today?date='+encodeURIComponent(dateInput.value),{headers:{'X-Classroom-Token':window.classroomConnection?.token||''}});
+    data=await response.json();if(!response.ok)throw Error(data.error);
+  }catch(error){if(request!==attendanceOverviewRequest)return;const p=document.createElement('p');p.className='today-empty';p.textContent=words.error+error.message;box.replaceChildren(p);return;}
+  if(request!==attendanceOverviewRequest)return;
+  const icons=['✅','✖','⏰','🚫'],sections=[],empty=[];
+  for(const item of data.classes){
+    if(!item.lessons.length){empty.push(item.class);continue;}
+    const section=document.createElement('section'),title=document.createElement('h2');
+    section.className='today-class';title.textContent=item.class;section.append(title);
+    for(const lesson of item.lessons.sort((a,b)=>a.lesson-b.lesson)){
+      const block=document.createElement('div'),heading=document.createElement('h3');block.className='today-lesson';
+      const counted=lesson.students.filter(x=>x.att!==4),present=counted.filter(x=>[0,2].includes(x.att)).length;
+      heading.textContent=`${language.lessonLabel(Math.floor(lesson.lesson/2)+1,lesson.lesson%2+1)} · ${words.present(present,counted.length)}`;block.append(heading);
+      let any=false;
+      for(const state of [1,2,3]){
+        const people=lesson.students.filter(x=>x.att===state).sort((a,b)=>Number(a.number)-Number(b.number));if(!people.length)continue;any=true;
+        const row=document.createElement('div'),label=document.createElement('b');row.className='today-row state-'+state;
+        label.textContent=`${icons[state]} ${language.attendance[state]} ${people.length}`;
+        const names=document.createElement('ul');names.className='today-names';people.forEach(x=>{const li=document.createElement('li');li.textContent=`${x.number}. ${x.name}${x.makeup?'（'+words.madeUp+'）':''}`;names.append(li);});row.append(label,names);block.append(row);
+      }
+      if(!any){const ok=document.createElement('div');ok.className='today-row today-ok';ok.textContent='✅ '+words.allPresent;block.append(ok);}
+      section.append(block);
+    }
+    sections.push(section);
+  }
+  if(!sections.length){const p=document.createElement('p');p.className='today-empty';p.textContent=words.noneAll;sections.push(p);}
+  else if(empty.length){const p=document.createElement('p');p.className='today-empty';p.textContent=words.none+empty.join(' · ');sections.push(p);}
+  box.replaceChildren(...sections);
+}
+
+function render() {
+  document.getElementById('insultTooltip')?.remove();
+  renderClassroomGuide();
+  renderClassSel();
+  document.querySelectorAll('#languageSwitch [data-language]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.language===uiLanguage)));
+  const c = cur();
+  const language=CLASSROOM_LANGUAGE[uiLanguage];
+  $('resetBtn').textContent=language.reset;
+  $('attendanceOverviewButton').textContent=language.attendanceOverview;
+  if($('attendanceOverviewModal').style.display==='flex')renderAttendanceOverview();
+  const recordsLaunch=$('recordsLaunch');if(recordsLaunch)recordsLaunch.textContent=language.records;
+  window.applyConnectorLanguage?.();
+  const grid = $('grid');
+  c.scores.forEach((sc,i)=>{
+    const selectedDate=c.lessonDate;
+    let lessonNotTaught=!!sc.notTaught;
+    try{lessonNotTaught=lessonNotTaught||!!JSON.parse(localStorage.getItem('classroom.lesson-progress.v1')||'{}')[JSON.stringify([c.excelClass||c.name,selectedDate,Number(c.lesson||0)])]?.notTaught;}catch{}
+    if(lessonNotTaught){sc.notTaught=true;sc.star=0;sc.warn=0;sc.notebookAward=false;delete sc.autoEnrollmentNA;return;}
+    if(c.joinDates?.[i]&&selectedDate&&selectedDate<c.joinDates[i]){
+      if(sc.att!==4)sc.beforeEnrollmentAtt=sc.att;
+      sc.att=4;sc.autoEnrollmentNA=true;
+    }else if(sc.autoEnrollmentNA){
+      sc.att=sc.beforeEnrollmentAtt??0;delete sc.beforeEnrollmentAtt;delete sc.autoEnrollmentNA;
+    }
+  });
+  const counts=[0,0,0,0,0];c.roster.forEach((_,i)=>counts[c.scores[i].att||0]++);
+  $('attendance-summary').textContent=language.summary(c.roster.length-counts[4],counts[0]+counts[2],counts[1]+counts[3],counts[1]);
+  $('attendance-summary').lang=uiLanguage==='ar'?'ar':uiLanguage;
+  $('attendance-summary').dir=uiLanguage==='ar'?'rtl':'ltr';
+  const notEnrolled=document.createElement('span');notEnrolled.style.color='#d71920';notEnrolled.textContent=language.outsideCount(counts[3]);
+  $('attendance-summary').append(notEnrolled,document.createTextNode(language.summaryClose));
+  $('attendance-summary').title=language.summaryTitle;
+  grid.innerHTML = '';
+  c.roster.forEach((full, i) => {
+    const n = splitName(full);
+    const sc = c.scores[i];
+    const card = document.createElement('div');
+    let cls = 'stu';
+    if (sc.att === 1 || sc.att === 3) cls += sc.att===3 ? ' is-abs is-not-enrolled' : ' is-abs is-absent';
+    else if (sc.att === 4) cls += ' is-abs is-na';
+    else if (sc.att === 2) cls += ' is-late';
+    else if (sc.att === 0) cls += ' is-present';
+    if ([0,2].includes(sc.att) && sc.star > 0) cls += ' has-star';
+    if (sc.warn > 0 || (sc.warningNote || '').trim()) cls += ' has-warn';
+    card.className = cls;
+
+    // 迟到、星星、警告并列显示，谁也不覆盖谁；满3次警告改由名字旁的 ⚠3 红标承担
+    let tally = ['✓ P','⬜ A','⏰ Late','🚫 Outside'][sc.att] || '✓ P';
+
+    card.innerHTML = '<div class="student-actions"></div><div class="ct-roster-attendance"><span class="ct-roster-number"></span><span class="ct-roster-state"></span></div><div class="first"><span class="fn"></span><span class="w3badge" hidden>⚠3</span></div>' +
+                     '<div class="rest"></div><div class="tally"></div>' +
+                     '<button class="warning-note" title="编辑本节课的警告内容">警告内容</button>';
+    const rosterNumber=String(c.numbers?.[i]||i+1);
+    card.querySelector('.ct-roster-number').textContent = rosterNumber;
+    // Use verified student IDs so this cue follows the student after sorting.
+    card.querySelector('.ct-roster-number').classList.toggle('support-number',
+      ['2015028115','2016025538','2015039859','2016037660'].includes(String(c.ids?.[i]||'')));
+    card.querySelector('.fn').textContent = n.first;
+    card.querySelector('.rest').textContent = n.rest;
+    if (n.last) {
+      const last = document.createElement('span');
+      last.className = 'last-name'; last.textContent = n.last;
+      if (n.rest) card.querySelector('.rest').appendChild(document.createTextNode(' '));
+      card.querySelector('.rest').appendChild(last);
+    }
+    const attendanceIcon=['✓','✖','⏰','🚫','N/A'][sc.att]||'✓';
+    let attendanceText=CLASSROOM_LANGUAGE[uiLanguage].attendance[sc.att]||CLASSROOM_LANGUAGE[uiLanguage].attendance[0];
+    if(sc.notTaught&&sc.att===4)attendanceText=({zh:'待确认考勤',en:'Confirm attendance',ar:'تأكيد الحضور'})[uiLanguage];
+      const rosterState=card.querySelector('.ct-roster-state');rosterState.textContent='/'+attendanceIcon+attendanceText;rosterState.lang=uiLanguage==='ar'?'ar':uiLanguage;
+      card.querySelector('.ct-roster-attendance').setAttribute('aria-label',rosterNumber+' / '+attendanceIcon+' '+attendanceText);
+    const regularStars=Math.max(0,sc.star-(sc.notebookAward?5:0));
+    if (regularStars > 0 && ![1,3,4].includes(sc.att)) {
+      const stars = document.createElement('span'); stars.className = 'star-display';
+      stars.setAttribute('role', 'button');stars.tabIndex=0;
+      stars.setAttribute('aria-label', `共 ${sc.star} 颗星，点击取消一颗`);
+      stars.title = `共 ${sc.star} 颗星；点击取消一颗`;
+      stars.onclick=e=>{e.stopPropagation();act(i,'unstar');};
+      stars.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();act(i,'unstar');}};
+      const trophies = Math.floor(regularStars / 10), big = Math.floor((regularStars % 10) / 5), small = regularStars % 5;
+      for (let j = 0; j < trophies; j++) {
+        const trophy=document.createElement('span');trophy.className='star-trophy';trophy.textContent='🏆';trophy.setAttribute('aria-hidden','true');
+        const ten=document.createElement('span');ten.className='trophy-value';ten.textContent='10';trophy.appendChild(ten);stars.appendChild(trophy);
+      }
+      for (let j = 0; j < big + small; j++) {
+        const star = document.createElement('span');
+        star.className = j < big ? 'star-big' : 'star-small';
+        star.textContent = j < big ? '🏅' : '⭐'; star.setAttribute('aria-hidden', 'true');
+        if(j<big)star.innerHTML='<svg width="64" height="68" viewBox="0 0 64 68" aria-hidden="true"><path d="M15 1h10l12 27H27z" fill="#1248ae"/><path d="M25 1h6l12 27h-6z" fill="white"/><path d="M44 1h9L37 29H27z" fill="#e82932"/><path d="M37 1h7L30 28h-7z" fill="white"/><path d="M31 1h6L24 28h-7z" fill="#1248ae"/><rect x="25" y="21" width="14" height="9" rx="3" fill="#d79316"/><circle cx="32" cy="44" r="23" fill="#d99212" stroke="#a96b08" stroke-width="2"/><circle cx="32" cy="43" r="20" fill="#ffd966" stroke="#ffec9f" stroke-width="2"/><circle cx="32" cy="43" r="16" fill="none" stroke="#dfa328"/><path d="m32 31 3.5 7.5 8.5 1-6.2 5.8 1.6 8.4-7.4-4-7.4 4 1.6-8.4-6.2-5.8 8.5-1z" fill="#e5aa27"/></svg>';
+        if(j<big){const five=document.createElement('span');five.className='star-value';five.textContent='5';star.appendChild(five);}
+        stars.appendChild(star);
+      }
+      card.querySelector('.tally').appendChild(stars);
+    }
+    if(sc.notebookAward&&![1,3,4].includes(sc.att)){
+      const notebook=document.createElement('span');notebook.className='notebook-reward';notebook.innerHTML=notebookIcon(true);
+      notebook.title=['课堂作业 · 5分（点击撤销）','Classwork · 5 points (click to revoke)','العمل الصفي · ٥ نقاط (انقر للإلغاء)'][['zh','en','ar'].indexOf(uiLanguage)]||'Classwork · 5 points (click to revoke)';
+      notebook.setAttribute('aria-label',notebook.title);notebook.setAttribute('role','button');notebook.tabIndex=0;
+      const revoke=()=>{if(document.getElementById('grid').dataset.lessonReady==='true')act(i,'unnotebook');};
+      notebook.onclick=e=>{e.stopPropagation();revoke();};
+      notebook.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();revoke();}};
+      card.querySelector('.tally').append(notebook);
+    }
+    const notebookButton=document.createElement('button');notebookButton.className='notebook-award';notebookButton.innerHTML=notebookIcon();
+    notebookButton.title=(sc.notebookAward?['已领取作业奖励 · 点击撤销5分','Classwork awarded · click to revoke 5 points','تم منح المكافأة · انقر لإلغاء ٥ نقاط']:['完成课堂作业 +5分（每节一次）','Classwork completed +5 points (once per lesson)','إنجاز العمل الصفي +٥ نقاط (مرة لكل حصة)'])[['zh','en','ar'].indexOf(uiLanguage)]||'Classwork +5';
+    notebookButton.setAttribute('aria-label',notebookButton.title);notebookButton.setAttribute('aria-pressed',String(!!sc.notebookAward));
+    notebookButton.disabled=sc.notTaught||![0,2].includes(sc.att);
+    notebookButton.onclick=e=>{e.stopPropagation();if(document.getElementById('grid').dataset.lessonReady==='true')act(i,sc.notebookAward?'unnotebook':'notebook');};card.append(notebookButton);
+    card.querySelector('.w3badge').hidden = true;
+    card.querySelector('.w3badge').textContent = '⚠'+sc.warn;
+    const actions = card.querySelector('.student-actions');
+    for (const status of [0,1,2,3]) {
+      const label=CLASSROOM_LANGUAGE[uiLanguage].attendance[status];
+      const button=document.createElement('button');button.textContent=label;
+      button.lang=uiLanguage==='ar'?'ar':uiLanguage;button.dir=uiLanguage==='ar'?'rtl':'ltr';
+      button.className='attendance-choice att-'+status;
+      button.disabled=sc.att===4&&!sc.notTaught;
+      button.setAttribute('aria-pressed',String(sc.att===status));
+      button.onclick=e=>{e.stopPropagation();if(sc.att!==status)act(i,'att',status);};
+      actions.appendChild(button);
+    }
+    const warnButton=document.createElement('button');warnButton.textContent=CLASSROOM_LANGUAGE[uiLanguage].warning;warnButton.lang=uiLanguage==='ar'?'ar':uiLanguage;warnButton.dir=uiLanguage==='ar'?'rtl':'ltr';
+    warnButton.className='warning-choice';warnButton.disabled=sc.notTaught||[1,3,4].includes(sc.att);
+    warnButton.title=CLASSROOM_LANGUAGE[uiLanguage].warning;warnButton.setAttribute('aria-label',CLASSROOM_LANGUAGE[uiLanguage].warning);
+    warnButton.onclick=e=>{e.stopPropagation();
+      if(sc.warningOptionsOpen){sc.warningOptionsOpen=false;save();render();}
+      else act(i,'warn');
+    };
+    const warningFooter=document.createElement('div');warningFooter.className='warning-footer';
+    warningFooter.onclick=e=>{if(e.target.closest('button,textarea,input'))e.stopPropagation();};
+    const rewardActions=document.createElement('div');rewardActions.className='card-reward-actions';
+    rewardActions.onclick=e=>e.stopPropagation();
+    rewardActions.append(notebookButton,warnButton);card.append(rewardActions,warningFooter);
+
+    // 缺勤的卡片星星和警告都点不了：人不在教室，任何标记都不该落到他头上
+    card.addEventListener('click', () => { if ([1,3,4].includes(sc.att)) return; act(i, 'star'); });
+    const warningButton = card.querySelector('.warning-note');
+    warningButton.textContent = sc.warningNote ? '警告内容 · 已记录' : '警告内容';
+    warningButton.hidden = sc.warn === 0;
+    warningButton.addEventListener('click', e => { e.stopPropagation(); editWarning(i); });
+    warningButton.remove();
+    if(sc.warn>0)warningFooter.prepend(warningEditor(i));
+    grid.appendChild(card);
+  });
+  fitStudentNames();
+}
+
+let celebrationAudio;
+async function readyCelebrationAudio(){
+  const AudioEngine=window.AudioContext||window.webkitAudioContext;
+  if(!AudioEngine)throw new Error('Web Audio unavailable');
+  if(!celebrationAudio||celebrationAudio.state==='closed')celebrationAudio=new AudioEngine();
+  if(celebrationAudio.state!=='running')await celebrationAudio.resume();
+  return celebrationAudio;
+}
+async function playStarSound(){
+  try{
+    await readyCelebrationAudio();
+    const time=celebrationAudio.currentTime+.015,osc=celebrationAudio.createOscillator(),gain=celebrationAudio.createGain();
+    osc.type='sine';osc.frequency.setValueAtTime(523.25,time);
+    gain.gain.setValueAtTime(0,time);gain.gain.linearRampToValueAtTime(.16,time+.006);gain.gain.exponentialRampToValueAtTime(.001,time+.30);
+    osc.connect(gain);gain.connect(celebrationAudio.destination);osc.start(time);osc.stop(time+.32);
+    const overtone=celebrationAudio.createOscillator(),accent=celebrationAudio.createGain();
+    overtone.frequency.value=1046.5;accent.gain.setValueAtTime(0,time);accent.gain.linearRampToValueAtTime(.035,time+.004);accent.gain.exponentialRampToValueAtTime(.001,time+.065);
+    overtone.connect(accent);accent.connect(celebrationAudio.destination);overtone.start(time);overtone.stop(time+.08);
+  }catch(error){console.warn('Star audio unavailable',error);}
+}
+async function celebrateStars(index, fullScreen, silent=false) {
+  const card=document.querySelectorAll('#grid .stu')[index];if(!card)return;
+  const bounds=card.getBoundingClientRect();
+  try {
+    if(!silent){
+    await readyCelebrationAudio();
+    const start=celebrationAudio.currentTime+.015;
+    if(fullScreen){
+    const boom=celebrationAudio.createOscillator(),boomGain=celebrationAudio.createGain();
+    boom.frequency.setValueAtTime(150,start);boom.frequency.exponentialRampToValueAtTime(42,start+.22);
+    boomGain.gain.setValueAtTime(0,start);boomGain.gain.linearRampToValueAtTime(.24,start+.008);boomGain.gain.exponentialRampToValueAtTime(.001,start+.32);
+    boom.connect(boomGain);boomGain.connect(celebrationAudio.destination);boom.start(start);boom.stop(start+.34);
+    const noise=celebrationAudio.createBuffer(1,Math.ceil(celebrationAudio.sampleRate*2.4),celebrationAudio.sampleRate);
+    const samples=noise.getChannelData(0);for(let j=0;j<samples.length;j++)samples[j]=Math.random()*2-1;
+    const rustle=celebrationAudio.createBufferSource(),filter=celebrationAudio.createBiquadFilter(),noiseGain=celebrationAudio.createGain();
+    rustle.buffer=noise;filter.type='highpass';filter.frequency.value=1800;
+    noiseGain.gain.setValueAtTime(.12,start);noiseGain.gain.exponentialRampToValueAtTime(.018,start+.12);noiseGain.gain.linearRampToValueAtTime(.045,start+.3);noiseGain.gain.exponentialRampToValueAtTime(.001,start+2.3);
+    rustle.connect(filter);filter.connect(noiseGain);noiseGain.connect(celebrationAudio.destination);rustle.start(start);rustle.stop(start+2.4);
+    } else {
+    [659.25,783.99,1046.5].forEach((frequency,n)=>{
+      const oscillator=celebrationAudio.createOscillator(),gain=celebrationAudio.createGain();
+      oscillator.type='sine';oscillator.frequency.value=frequency;
+      const time=start+n*.12;
+      gain.gain.setValueAtTime(0,time);gain.gain.linearRampToValueAtTime(.10,time+.02);gain.gain.exponentialRampToValueAtTime(.001,time+.38);
+      oscillator.connect(gain);gain.connect(celebrationAudio.destination);oscillator.start(time);oscillator.stop(time+.4);
+    });
+    }
+    }
+  } catch(error) { console.warn('Celebration audio unavailable',error); }
+  const canvas=document.createElement('canvas');
+  canvas.style.cssText='position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:900';
+  canvas.setAttribute('aria-hidden','true');document.body.appendChild(canvas);
+  const width=innerWidth,height=innerHeight,ratio=devicePixelRatio||1;
+  canvas.width=width*ratio;canvas.height=height*ratio;
+  const ctx=canvas.getContext('2d');if(!ctx){canvas.remove();return;}ctx.scale(ratio,ratio);
+  const colors=['#f5bc23','#e94e77','#459fe3','#45b77e','#a06cdb'];
+  const particles=Array.from({length:fullScreen?220:65},()=>{
+    const angle=Math.random()*Math.PI*2,speed=(fullScreen?500:180)*(0.45+Math.random());
+    return {x:fullScreen?width*.5:bounds.left+bounds.width/2,y:fullScreen?height*.38:bounds.top+bounds.height*.42,
+      vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed-100,rotation:Math.random()*6.28,color:colors[Math.floor(Math.random()*colors.length)]};
+  });
+  const started=performance.now(),duration=fullScreen?4200:2600;
+  const animate=now=>{
+    const elapsed=now-started,t=elapsed/1000;ctx.clearRect(0,0,width,height);
+    if(elapsed>=duration||document.hidden){canvas.remove();return;}
+    ctx.globalAlpha=Math.min(1,(duration-elapsed)/500);
+    const travel=(1-Math.exp(-t*1.4))/1.4;
+    particles.forEach(p=>{ctx.save();ctx.translate(p.x+p.vx*travel+Math.sin(t*5+p.rotation)*t*9,p.y+p.vy*travel+55*t*t);ctx.rotate(p.rotation+t*4);ctx.fillStyle=p.color;ctx.fillRect(-3,-5,6,10);ctx.restore();});
+    requestAnimationFrame(animate);
+  };
+  requestAnimationFrame(animate);
+}
+
+function notebookIcon(showPoints=false){return '<svg viewBox="0 0 64 48" width="48" height="36" aria-hidden="true"><path d="M3 6Q18 1 32 8Q46 1 61 6V42Q46 37 32 45Q18 37 3 42Z" fill="#fff9e9" stroke="#39768c" stroke-width="3"/><path d="M32 8V42M9 13H24M40 13H55M9 19H24M9 25H24'+(showPoints?'':'M40 19H55M40 25H55')+'" stroke="#a0b7ba" stroke-width="2"/>'+(showPoints?'<text x="46" y="35" text-anchor="middle" font-family="Arial,sans-serif" font-weight="bold" font-size="24" fill="#20556e">5</text>':'')+'</svg>';}
+function act(i, type, status) {
+  const c = cur();
+  if(c.scores[i].notTaught&&['star','unstar','notebook','unnotebook','warn'].includes(type))return;
+  if(type==='notebook'&&(c.scores[i].notebookAward||![0,2].includes(c.scores[i].att)))return;
+  if(type==='unnotebook'&&!c.scores[i].notebookAward)return;
+  c.hist.push(JSON.stringify(c.scores));
+  if (c.hist.length > 80) c.hist.shift();
+  const sc = c.scores[i];
+  // 星星与警告独立累计，不互相抵消，也不限制次数。
+  if (type === 'star') { sc.star++; }
+  else if (type === 'notebook') { sc.notebookAward=true;sc.star+=5; }
+  else if (type === 'unnotebook') { sc.notebookAward=false;sc.star=Math.max(0,sc.star-5); }
+  else if (type === 'unstar') { sc.star=Math.max((sc.notebookAward?5:0)+(sc.crownAward?5:0),sc.star-1);delete sc.classBonus; }
+  else if (type === 'warn') { sc.warn++; sc.warningOptionsOpen=true; }
+  else {
+    sc.att = status === undefined ? (sc.att + 1) % 4 : status;
+    if ([1,2,3,4].includes(sc.att)) {sc.star=0;sc.notebookAward=false;sc.crownAward=false;}
+  }
+  save(); render();
+  if(type==='star'&&sc.star>0&&sc.star%5===0)celebrateStars(i,sc.star%10===0);
+  else if(type==='star'||type==='notebook')playStarSound();
+}
+
+function warningEditor(i) {
+  const c = cur(), sc = c.scores[i];
+  const wrap = document.createElement('div');wrap.className='inline-warning';
+  wrap.onclick=e=>{if(e.target.closest('button,textarea,input'))e.stopPropagation();};
+  wrap.innerHTML='<textarea placeholder="可点选下方常用内容，也可自行编辑" maxlength="1800" aria-label="警告内容"></textarea>';
+  wrap.querySelector('textarea').value=sc.warningNote||'';
+  let editing=false;
+  const persist=()=>{if(!editing){c.hist.push(JSON.stringify(c.scores));if(c.hist.length>80)c.hist.shift();editing=true;}sc.warningNote=wrap.querySelector('textarea').value;save();};
+  wrap.querySelector('textarea').oninput=persist;
+  wrap.querySelector('textarea').onblur=()=>{editing=false;};
+  const options=document.createElement('div');options.className='warning-presets';
+  const hasSelection=Boolean((sc.warningNote||'').trim());
+  wrap.classList.toggle('options-open',Boolean(sc.warningOptionsOpen));
+  for(const [labels,reason,oldReasons=[]] of [[['🤬 辱骂','🤬 Insulting','🤬 شتم'],'给老师说脏话'],[['🚶 走动','🚶 Walking','🚶 التجول'],'多次在教室走动'],[['💢 打闹','💢 Rough play','💢 مشاغبة'],'打闹'],[['🗣️ 大声说话','🗣️ Talking loudly','🗣️ صوت مرتفع'],'大声说话',['大声聊天']],[['🚪 出去不回来','🚪 Leaves, no return','🚪 يخرج ولا يعود'],'出去不回来',['出去后不回来']],[['🏃 逃跑','🏃 Running away','🏃 الهروب'],'逃跑'],[['↔️ 来回扔东西','↔️ Throwing things','↔️ رمي الأشياء'],'来回扔东西'],[['🎮 大声玩游戏','🎮 Loud gaming','🎮 لعب بصوت مرتفع'],'大声玩游戏',['大声玩电脑']],[['🎵 大声放音乐','🎵 Loud music','🎵 موسيقى صاخبة'],'大声放音乐',['大声播放音乐']],[['🥊 打架','🥊 Fighting','🥊 شجار'],'打架'],[['打牌♠️','Playing cards ♠️','لعب الورق ♠️'],'打牌']]) {
+    const label=labels[uiLanguage==='zh'?0:uiLanguage==='en'?1:2];
+    const button=document.createElement('button');button.textContent=label;button.title=reason;button.setAttribute('aria-label',reason);
+    if(reason==='给老师说脏话'){
+      const notes=[...(sc.warningNote||'').matchAll(/给老师说脏话（备注：([\s\S]*?)）(?=；|$)/g)].map(match=>match[1]);
+      if(notes.length){
+        const detail=notes.join('\n\n');
+        button.removeAttribute('title');
+        button.setAttribute('aria-label',label+'：'+detail);
+        const hide=()=>{document.getElementById('insultTooltip')?.remove();button.removeAttribute('aria-describedby');};
+        const show=()=>{
+          hide();
+          const tip=document.createElement('div');tip.id='insultTooltip';tip.setAttribute('role','tooltip');tip.dir='auto';
+          tip.textContent=detail;
+          tip.style.cssText='position:fixed;z-index:1000;box-sizing:border-box;width:max-content;max-width:min(480px,calc(100vw - 24px));max-height:70vh;overflow:auto;padding:16px 20px;border:2px solid #bd4141;border-radius:12px;background:#fffaf3;color:#241b1b;box-shadow:0 6px 24px #0003;font:600 22px/1.6 system-ui;white-space:pre-wrap;overflow-wrap:anywhere;';
+          document.body.appendChild(tip);button.setAttribute('aria-describedby',tip.id);
+          const rect=button.getBoundingClientRect(),box=tip.getBoundingClientRect();
+          tip.style.left=Math.max(12,Math.min(rect.left,innerWidth-box.width-12))+'px';
+          tip.style.top=Math.max(12,Math.min(rect.top-box.height-10>=12?rect.top-box.height-10:rect.bottom+10,innerHeight-box.height-12))+'px';
+          tip.onmouseleave=event=>{if(event.relatedTarget!==button)hide();};
+        };
+        button.onmouseenter=show;button.onfocus=show;
+        button.onmouseleave=event=>{if(!document.getElementById('insultTooltip')?.contains(event.relatedTarget))hide();};
+        button.onblur=hide;
+        button.addEventListener('keydown',event=>{if(event.key==='Escape')hide();});
+      }
+    }
+    button.lang=uiLanguage==='ar'?'ar':uiLanguage;button.dir=uiLanguage==='ar'?'rtl':'ltr';
+    const matchingReasons=[reason,...oldReasons,...(reason==='来回扔东西'?['在教室里面扔水瓶（扔来扔去）']:[])];
+    button.setAttribute('aria-pressed',String((sc.warningNote||'').split('；').some(x=>matchingReasons.some(item=>x===item||x.startsWith(item+'（')))));
+    button.hidden=!sc.warningOptionsOpen&&button.getAttribute('aria-pressed')!=='true';
+    const recordReason=(entry)=>{const area=wrap.querySelector('textarea');const next=area.value+(area.value?'；':'')+entry;
+      if(next.length>1800){alert('警告内容最多1800字，请先精简已有内容。');return;}
+      area.value=next;persist();editing=false;sc.warningOptionsOpen=false;save();render();return true;};
+    button.onclick=()=>{
+      if(button.getAttribute('aria-pressed')==='true'){
+        ask('确定取消此次警告吗？',()=>{
+        const area=wrap.querySelector('textarea');
+        const aliases=matchingReasons;
+        for(const item of aliases){
+          const escaped=item.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+          const one=new RegExp('(^|；)'+escaped+'(?:（备注：[\\s\\S]*?）)?(?=；|$)');
+          if(one.test(area.value)){area.value=area.value.replace(one,'$1');break;}
+        }
+        area.value=area.value.replace(/；+/g,'；').replace(/^；|；$/g,'');
+        persist();sc.warn=sc.warningNote.trim()?Math.max(1,sc.warn-1):0;editing=false;sc.warningOptionsOpen=false;save();render();
+        });
+        return;
+      }
+      if(reason!=='给老师说脏话'){recordReason(reason);return;}
+      const dialog=document.createElement('div');dialog.className='modal';dialog.style.cssText='display:flex;z-index:100';
+      dialog.innerHTML='<div class="panel" style="max-width:500px"><h1>辱骂内容备注</h1><p></p><textarea aria-label="辱骂内容备注" placeholder="请填写学生说了什么，或具体情况" maxlength="1500" style="height:130px"></textarea><p class="error" role="status"></p><div class="row"><button class="cancel">取消</button><button class="primary confirm">保存备注</button></div></div>';
+      dialog.querySelector('p').textContent=c.roster[i];
+      dialog.querySelector('.cancel').onclick=()=>dialog.remove();
+      dialog.querySelector('.confirm').onclick=()=>{const note=dialog.querySelector('textarea').value.trim();
+        if(!note){dialog.querySelector('.error').textContent='请填写辱骂内容或具体情况。';return;}
+        if(recordReason(reason+'（备注：'+note+'）'))dialog.remove();};
+      dialog.querySelector('textarea').addEventListener('keydown',event=>{
+        if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing&&event.keyCode!==229){
+          event.preventDefault();event.stopPropagation();dialog.querySelector('.confirm').click();
+        }
+      });
+      document.body.appendChild(dialog);dialog.querySelector('textarea').focus();
+    };options.appendChild(button);
+  }
+  wrap.querySelector('textarea').before(options);
+  return wrap;
+}
+
+$('undo').onclick = () => {
+  const c = cur();
+  if (!c.hist || !c.hist.length) {
+    // 撤无可撤：给出可见反馈，不再静默
+    const btn = $('undo');
+    btn.textContent = '没有可撤的操作';
+    setTimeout(() => btn.textContent = '↩ 撤销', 1200);
+    return;
+  }
+  c.scores = JSON.parse(c.hist.pop());
+  save(); render();
+};
+
+// 删除当前班（名单和星星一起删；删到零则回到「添加一个班」空白页）
+function removeCurrentClass() {
+  data.classes.splice(data.active, 1);
+  data.active = 0;
+  save();
+  if (data.classes.length === 0) {
+    localStorage.removeItem(KEY);
+    editingNew = true;
+    $('setupTitle').textContent = '添加班级';
+    $('clsName').value = ''; $('names').value = '';
+    updatePreview();
+    $('delCls').style.display = 'none';
+    $('cancel').style.display = 'none';
+    $('clearWrap').style.display = 'none';
+    show('setup');
+  } else {
+    show('board'); render();
+  }
+}
+
+$('resetBtn').onclick = () => {
+  const text={
+    zh:['重置','想怎么重置？','清空本节课的 ⭐ 和 ⚠','名单保留，下节课接着用','删除这个班，从头开始','名单和星星一起删掉','取消'],
+    en:['Reset','How would you like to reset?','Clear this lesson’s ⭐ and ⚠','Keep the roster for the next lesson','Delete this class and start over','Delete the roster and stars together','Cancel'],
+    ar:['إعادة ضبط','كيف تريد إعادة الضبط؟','مسح ⭐ و ⚠ لهذه الحصة','الاحتفاظ بقائمة الطلاب للحصة القادمة','حذف هذا الصف والبدء من جديد','حذف قائمة الطلاب والنجوم معًا','إلغاء']
+  }[uiLanguage];
+  const wrap = document.createElement('div');
+  wrap.className = 'modal'; wrap.style.display = 'flex'; wrap.style.zIndex = 50;
+  wrap.innerHTML = '<div class="panel" style="max-width:440px">' +
+    '<p style="font-size:15px;line-height:1.7;color:var(--ink);margin-bottom:16px"></p>' +
+    '<button class="primary wide" style="margin-top:0" data-a="stars">清空本节课的 ⭐ 和 ⚠<br><span style="font-size:12px;font-weight:400;opacity:.75">名单保留，下节课接着用</span></button>' +
+    '<button class="wide danger" style="margin-top:10px" data-a="class">删除这个班，从头开始<br><span style="font-size:12px;font-weight:400;opacity:.75">名单和星星一起删掉</span></button>' +
+    '<button class="wide" style="margin-top:10px" data-a="cancel">取消</button></div>';
+  wrap.lang=uiLanguage;wrap.dir=uiLanguage==='ar'?'rtl':'ltr';
+  const heading=document.createElement('h1');heading.textContent=text[0]+' '+cur().name;
+  heading.style.cssText='font-size:26px;line-height:1.3;font-weight:700;margin:0 0 6px;text-align:center';
+  const subtitle=wrap.querySelector('p');subtitle.before(heading);
+  subtitle.textContent=(uiLanguage==='zh'?'（':'(')+text[1].replace(/[?？]$/,'')+(uiLanguage==='zh'?'）':')');
+  subtitle.style.cssText='font-size:14px;line-height:1.5;color:var(--dim);margin:0 0 20px;text-align:center';
+  ['stars','class'].forEach((action,index)=>{
+    const button=wrap.querySelector('[data-a="'+action+'"]');
+    if(button){button.firstChild.textContent=text[2+index*2];button.querySelector('span').textContent=text[3+index*2];}
+  });
+  wrap.querySelector('[data-a="cancel"]').textContent=text[6];
+  wrap.querySelector('[data-a="stars"]').onclick = () => {
+    wrap.remove();
+    cur().scores = cur().roster.map(() => ({ star: 0, warn: 0, att: 0 }));
+    cur().hist = [];
+    save(); render();
+  };
+  wrap.querySelector('[data-a="class"]').onclick = () => {
+    wrap.remove();
+    ask('确定删除「' + cur().name + '」？名单和星星都会消失，回到最初的空白页。\nExcel 里的成绩不受影响。', removeCurrentClass);
+  };
+  wrap.querySelector('[data-a="cancel"]').onclick = () => wrap.remove();
+  document.body.appendChild(wrap);
+};
+
+$('classSel').onchange = e => {
+  if (e.target.value === 'new') {
+    editingNew = true;
+    $('setupTitle').textContent = '添加班级';
+    $('clsName').value = '';
+    $('names').value = '';
+    updatePreview();
+    $('delCls').style.display = 'none';
+    $('clearWrap').style.display = 'none';
+    $('cancel').style.display = data.classes.length ? '' : 'none';
+    show('setup');
+  } else {
+    data.active = +e.target.value;   // 每班有自己的撤销栈，切班不清
+    save(); render();
+  }
+};
+
+if ($('edit')) $('edit').onclick = () => {
+  editingNew = false;
+  $('setupTitle').textContent = '改名单';
+  $('clsName').value = cur().name;
+  $('names').value = cur().roster.join('\n');
+  updatePreview();
+  $('delCls').style.display = '';
+  $('clearWrap').style.display = data.classes.length > 1 ? '' : 'none';
+  $('cancel').style.display = '';
+  show('setup');
+};
+
+$('save').onclick = async () => {
+  const name = $('clsName').value.trim();
+  const list = parseNames($('names').value).names;
+  if (!name) { alert('请给这个班起个名字，比如 6A。'); return; }
+  if (!list.length) { alert('请贴上学生名单，一行一个名字。'); return; }
+
+  if (editingNew) {
+    const imported=window.importedRoster;
+    if(imported && (imported.length!==list.length || imported.some((s,i)=>s.name!==list[i]))){
+      alert('导入名单与当前姓名不一致。如果修改过姓名，请重新导入并核对结果。');return;
+    }
+    if(data.classes.some(c=>c.name===name)){alert('已有同名班级，请更换班级名称。');return;}
+    if(imported){
+    $('save').disabled=true;
+    let created;
+    try{
+      const session=await fetch('/api/session',{cache:'no-store'});
+      if(!session.ok)throw Error('无法连接斑斓课堂服务，请稍后重试。');
+      const token=(await session.json()).token;
+      if(!token)throw Error('保存授权无效，名单仍保留，请重试。');
+      if(window.classroomConnection)window.classroomConnection.token=token;
+      const response=await fetch('/api/create-class',{method:'POST',headers:{'Content-Type':'application/json','X-Classroom-Token':token},body:JSON.stringify({name,students:imported})});
+      const result=await response.json();if(!response.ok)throw Error(result.error);created=result;
+    }catch(error){alert(error.message||'Excel 创建失败，名单已保留，请重试。');return;}
+    finally{$('save').disabled=false;}
+    const createdStudents=created.students;
+    data.classes.push({ name, excelClass:name, ids:createdStudents.map(s=>s.id), numbers:createdStudents.map(s=>s.number), roster:createdStudents.map(s=>s.name), scores:createdStudents.map(() => ({ star: 0, warn: 0, att: 0 })), hist: [] });
+    }else{
+      data.classes.push({ name, roster:list, scores:list.map(()=>({star:0,warn:0,att:0})),hist:[] });
+    }
+    window.importedRoster=null;
+    data.active = data.classes.length - 1;
+  } else {
+    const c = cur();
+    // 名单改了也尽量保住已有的星星：按名字对齐
+    const oldMap = {};
+    c.roster.forEach((n, i) => oldMap[n] = c.scores[i]);
+    c.name = name;
+    c.roster = list;
+    c.scores = list.map(n => oldMap[n] || { star: 0, warn: 0, att: 0 });
+    c.hist = [];   // 名单结构变了，旧快照对不上，清掉本班撤销栈
+  }
+  save();
+  show('board'); render();
+};
+
+$('cancel').onclick = () => { renderClassSel(); show('board'); render(); };
+
+$('delCls').onclick = () => {
+  const name = cur().name;
+  const last = data.classes.length === 1;
+  const msg = last
+    ? '删除「' + name + '」——这是最后一个班，删掉后会回到空白，重新添加班级。\n\n名单和星星会消失，Excel 里的成绩不受影响。确定吗？'
+    : '删除「' + name + '」这个班？名单和星星会消失，Excel 里的成绩不受影响。';
+  ask(msg, removeCurrentClass);
+};
+
+$('clearAll').onclick = () => {
+  ask('彻底清空全部 ' + data.classes.length + ' 个班级、所有名单和星星，回到刚打开时的样子？\n\n这一步无法撤销。Excel 里的成绩不受影响。', () => {
+    ask('再确认一次：真的全部删除吗？', () => {
+      localStorage.removeItem(KEY);
+      data = { classes: [], active: 0 };
+      editingNew = true;
+      $('setupTitle').textContent = '添加班级';
+      $('clsName').value = ''; $('names').value = '';
+      updatePreview();
+      $('delCls').style.display = 'none';
+      $('cancel').style.display = 'none';
+      $('clearWrap').style.display = 'none';
+      show('setup');
+    });
+  });
+};
+
+function marked() {
+  const c = cur();
+  const all = c.roster.map((n, i) => ({ name: n, idx: i + 1, s: c.scores[i] }));
+  return {
+    absent: all.filter(x => x.s.att === 1),
+    late:   all.filter(x => x.s.att === 2),
+    stars: all.filter(x => ![1,3].includes(x.s.att) && x.s.star > 0 && !x.s.warn),
+    warns: all.filter(x => ![1,3].includes(x.s.att) && x.s.warn > 0 && x.s.star === 0),
+    both:  all.filter(x => ![1,3].includes(x.s.att) && x.s.warn > 0 && x.s.star > 0),
+    // 照抄清单：按名单顺序列出所有有标记的学生，序号=Excel 行序
+    copy: all.filter(x => x.s.att !== 0 || x.s.star > 0 || x.s.warn > 0 || x.s.warningNote),
+  };
+}
+
+const starTxt = x => x.name + (x.s.star > 1 ? ' ×' + x.s.star : '');
+
+const warnTxt = x => x.name + ' ⚠×' + x.s.warn;
+
+$('finish').onclick = () => {
+  const { absent, late, stars, warns, both, copy } = marked();
+  let html = '';
+  if (absent.length) html += '<b style="color:var(--dim)">🚫 缺勤：</b>' + absent.map(x => x.name).join('、') + '<br>';
+  if (late.length) html += '<b style="color:#b07d1f">⏰ 迟到：</b>' + late.map(x => x.name).join('、') + '<br>';
+  if (stars.length) html += '<b class="s">⭐ 优秀：</b>' + stars.map(starTxt).join('、') + '<br>';
+  if (warns.length) html += '<b class="w">⚠ 警告：</b>' + warns.map(warnTxt).join('、') + '<br>';
+  if (both.length) html += '<b class="b">⚡ 两者都有 —— Excel 记 ⭐ 还是 ⚠，你判断：</b>' +
+    both.map(x => x.name + '（⭐' + x.s.star + '，⚠×' + x.s.warn + '）').join('、') + '<br>';
+  if (copy.length) {
+    html += '<div style="margin-top:10px;padding-top:10px;border-top:1px dashed var(--line)">' +
+      '<b>照抄清单</b><span style="color:var(--dim)">（序号=名单顺序，对着 Excel 从上往下填；来不及就先去下个班，板子会一直留着）</span><br>' +
+      copy.map(x => {
+        const m = [];
+        if (x.s.att === 1) m.push('缺勤');
+        if (x.s.att === 2) m.push('迟到');
+        if (x.s.att === 3) m.push('未进班');
+        if (x.s.star > 0) m.push('⭐×' + x.s.star);
+        if (x.s.warn > 0) m.push('⚠×' + x.s.warn);
+        return x.idx + '. ' + x.name + '　' + m.join(' ');
+      }).join('<br>') + '</div>';
+  }
+  if (!html) html = '<span style="color:var(--dim)">本节课没有任何标记，Excel 里这一列整列留空即可。</span>';
+  $('sumtext').innerHTML = html;
+  $('summary').style.display = 'flex';
+};
+
+$('download').onclick = () => {
+  const { copy } = marked();
+  const today = new Date().toISOString().slice(0, 10);
+  const cls = cur().name;
+  const rows = [['名单序号', '班级', '日期', '学生姓名', '出勤', '星数', '警告数','警告内容']];
+  copy.forEach(x => rows.push([
+    x.idx, cls, today, x.name,
+    x.s.att === 3 ? '未进班' : x.s.att === 1 ? '缺勤' : (x.s.att === 2 ? '迟到' : ''),
+    x.s.star || '', x.s.warn || '', x.s.warningNote || '',
+  ]));
+  if (rows.length === 1) rows.push(['', cls, today, '（本节课无标记）', '', '', '']);
+
+  const csv = '﻿' + rows.map(r => r.map(c => '"' + String(c).replace(/"/g, '""') + '"').join(',')).join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  a.download = cls + '_' + today + '_课堂记录.csv';
+  a.click();
+  URL.revokeObjectURL(a.href);
+};
+
+$('copy').onclick = () => {
+  navigator.clipboard.writeText($('sumtext').innerText).then(() => {
+    $('copy').textContent = '已复制 ✓';
+    setTimeout(() => $('copy').textContent = '复制', 1500);
+  });
+};
+
+$('back').onclick = () => $('summary').style.display = 'none';
+
+$('next').onclick = () => {
+  ask('清空「' + cur().name + '」本节课的星星？\n（名单保留，其他班不受影响）', () => {
+    cur().scores = cur().roster.map(() => ({ star: 0, warn: 0, att: 0 }));
+    cur().hist = [];   // 新的一节课，从干净的撤销栈开始
+    save();
+    $('summary').style.display = 'none';
+    render();
+  });
+};
+
+$('names').addEventListener('input', updatePreview);
+$('languageSwitch').addEventListener('click',event=>{const button=event.target.closest('[data-language]');if(!button)return;uiLanguage=button.dataset.language;render();});
+
+$('help').onclick = () => $('guide').style.display = 'flex';
+$('guideOk').onclick = () => {
+  $('guide').style.display = 'none';
+};
+$('attendanceOverviewButton').onclick=()=>{$('attendanceOverviewDate').value=localDayString();$('attendanceOverviewGrid').replaceChildren();renderAttendanceOverview();$('attendanceOverviewModal').style.display='flex';$('attendanceOverviewClose').focus();};
+$('attendanceOverviewDate').addEventListener('change',()=>{$('attendanceOverviewGrid').replaceChildren();renderAttendanceOverview();});
+$('attendanceOverviewClose').onclick=()=>$('attendanceOverviewModal').style.display='none';
+$('attendanceOverviewModal').addEventListener('click',event=>{if(event.target===$('attendanceOverviewModal'))$('attendanceOverviewModal').style.display='none';});
+
+// ---- 启动 ----
+renderClassroomGuide();
+if (load()) {
+  show('board'); render();
+} else if (location.protocol === 'file:') {
+  editingNew = true;
+  $('delCls').style.display = 'none';
+  $('clearWrap').style.display = 'none';
+  $('cancel').style.display = 'none';
+  show('setup');
+}
+</script>
+<style>
+  .bar { flex-wrap: wrap; }
+  .stu { padding-bottom:30px; }
+  .warning-note { position:absolute;bottom:4px;right:6px;font-size:11px;padding:3px 6px;color:#8f4a3b; }
+  .star-display { display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:3px;max-height:110px;overflow-y:auto;padding:4px 0; }
+  .star-big { font-size:36px;line-height:1.2; }
+  .star-big { position:relative;display:inline-block; }
+  .star-value { position:absolute;left:50%;top:50%;transform:translate(-50%,-43%);font:700 15px/1 Arial,sans-serif;color:#815300;letter-spacing:0;pointer-events:none; }
+  .star-trophy { position:relative;display:inline-block;font-size:42px;line-height:1.2; }
+  .trophy-value { position:absolute;left:50%;top:43%;transform:translate(-50%,-50%);min-width:18px;padding:2px 3px;border:1px solid #fff;border-radius:9px;background:#9f250f;color:#fff;box-shadow:0 1px 2px #0007;font:800 12px/1 Arial,sans-serif;letter-spacing:-.4px;text-align:center;pointer-events:none; }
+  .star-small { font-size:20px;line-height:1.2; }
+  .stu .last-name { color:#c62828; }
+  .roster-number { position:absolute;left:10px;top:10px;z-index:3;height:28px;color:#d71920;font-size:20px;font-weight:700;line-height:28px;white-space:nowrap;pointer-events:none; }
+  .star-display[role="button"] { cursor:pointer;border-radius:8px; }
+  .star-display[role="button"]:hover,.star-display[role="button"]:focus-visible { background:#fff7cc;outline:2px solid #e5a72a;outline-offset:2px; }
+  .student-actions { display:flex;flex-wrap:wrap;justify-content:center;gap:3px;margin-bottom:10px;position:relative;z-index:2; }
+  .stu { min-height:240px; }
+  .grid { overflow:auto;grid-auto-rows:minmax(240px,auto); }
+  .stu > * { flex-shrink:0; }
+  .student-actions button { font-size:11px;padding:4px 5px;line-height:1.4;border-radius:6px; }
+  .student-actions .att-0[aria-pressed="true"] { background:#d7e5ce;border-color:#218c50; }
+  .student-actions .att-2[aria-pressed="true"] { background:#fceca6;border-color:#c49a24; }
+  .student-actions .att-1[aria-pressed="true"] { background:#b3b3ad;border-color:#74746f; }
+  .student-actions .att-3[aria-pressed="true"] { background:#ffc7ce;color:#64232a;border-color:#c54949; }
+  .student-actions .warning-choice { color:#a52b20; }
+  .student-actions button:disabled { opacity:.4;cursor:not-allowed; }
+  .warning-presets { display:flex;flex-wrap:wrap;gap:8px;margin:12px 0; }
+  .warning-presets button { font-size:14px;padding:8px 10px; }
+  .warning-note[hidden] { display:none; }
+  .stu { justify-content:flex-start;padding-top:10px;padding-bottom:8px; }
+  .stu > .warning-choice { position:absolute;right:8px;bottom:8px;font-size:11px;padding:4px 8px;color:#a52b20; }
+  .stu > .warning-choice:disabled { opacity:.4;cursor:not-allowed; }
+  .student-actions { display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1.35fr);grid-template-rows:auto;width:calc(100% - 46px);min-height:28px;margin:0 0 8px 46px;align-content:start;gap:3px;opacity:0;transition:opacity .12s ease; }
+  .student-actions:hover,.student-actions:focus-within { opacity:1; }
+  .student-actions button { box-sizing:border-box;min-width:0;width:100%;height:28px;min-height:28px;white-space:nowrap;padding:3px 1px;font-size:11px;line-height:18px; }
+  .student-actions .warning-choice { grid-column:auto;justify-self:stretch; }
+  .student-actions button[lang="ar"] { font-size:9px; }
+  .language-switch { display:flex;align-items:center;gap:2px;padding:2px;border:1px solid var(--line);border-radius:8px;background:#f4f4f1; }
+  .language-switch button { min-width:34px;height:28px;padding:3px 7px;border:0;border-radius:6px;background:transparent;font-size:11px;line-height:20px; }
+  .language-switch button[aria-pressed="true"] { background:var(--ink);color:#fff;box-shadow:none; }
+  #edit { box-sizing:border-box;width:104px;min-width:104px;height:36px;min-height:36px;padding:4px;white-space:nowrap; }
+  #reviseSavedLesson { box-sizing:border-box;width:106px;min-width:106px;height:36px;min-height:36px;padding:4px;white-space:nowrap; }
+  #recordsLaunch { box-sizing:border-box;width:102px;min-width:102px;height:36px;min-height:36px;padding:4px;white-space:nowrap; }
+  #finish { box-sizing:border-box;width:114px;min-width:114px;height:36px;min-height:36px;padding-left:4px !important;padding-right:4px !important;white-space:nowrap; }
+  .inline-warning { width:100%;margin: auto 0 0;padding-top:8px;cursor:default; }
+  .inline-warning .warning-heading { font-size:11px;color:#a52b20;text-align:left; }
+  .inline-warning .warning-presets { gap:4px;margin:6px 0; }
+  .inline-warning .warning-presets button { font-size:11px;padding:4px 6px;text-align:left; }
+  .inline-warning textarea { width:100%;min-height:60px;height:60px;padding:6px;font-size:12px;resize:vertical;user-select:text; }
+  .inline-warning textarea { display:none; }
+  .inline-warning button[aria-pressed="true"] { background:#ffc7ce;border-color:#c54949; }
+  .inline-warning button[hidden] { display:none; }
+  .warning-footer { display:flex;align-items:flex-end;justify-content:flex-end;gap:6px;width:100%;margin-top:auto;padding-top:8px; }
+  .warning-footer .inline-warning { flex:1;min-width:0;width:auto;margin:0;padding:0; }
+  .warning-footer .warning-presets { display:grid;grid-template-columns:repeat(6,minmax(0,1fr));align-items:start;gap:5px;margin:0; }
+  .warning-footer button { box-sizing:border-box;height:30px;min-height:30px;line-height:20px;padding:4px 6px;font-size:11px;white-space:nowrap; }
+  .warning-footer .warning-presets button { width:100%;height:30px;min-height:30px;line-height:20px;padding:4px 6px;font-size:11px;text-align:left; }
+  .warning-footer .warning-presets button[lang="ar"] { text-align:right; }
+  .warning-footer .warning-presets button { grid-column:span 2; }
+  .warning-footer .warning-presets button:nth-child(n+4) { grid-column:span 3; }
+  .warning-footer > .warning-choice { box-sizing:border-box;flex:none;position:static;width:42px;min-width:42px;padding:4px 2px;color:#a52b20;text-align:center; }
+  .warning-footer > .warning-choice[lang="en"] { font-size:9px;letter-spacing:-.2px; }
+  .warning-footer > .warning-choice:disabled { opacity:.4;cursor:not-allowed; }
+  .warning-footer { position:relative;min-height:72px; }
+  .warning-footer .inline-warning { height:65px;display:flex;flex-direction:column;justify-content:flex-end; }
+  .warning-footer .warning-presets { max-height:65px;overflow-y:auto;margin-top:auto; }
+  .warning-footer .options-open .warning-presets { box-sizing:border-box;position:absolute;left:-8px;right:-8px;bottom:30px;max-height:210px;overflow-y:auto;padding:12px;margin:0;background:#fff;border:1px solid #d66b79;border-radius:10px;box-shadow:0 4px 18px #0003;z-index:10; }
+  .stu.is-absent { background:repeating-linear-gradient(45deg,#efefeb 0 10px,#b3b3ad 10px 20px);border:2px dashed #858580; }
+  .stu.is-not-enrolled { background:#ffc7ce;background-image:none;border:2px solid #d66b79; }
+  .stu.is-abs .first,.stu.is-abs .rest { color:#1c1c1a; }
+  .stu.is-abs .tally { color:#64232a; }
+  .stu.is-abs .last-name { color:#c62828; }
+  .stu.is-absent .first { color:#1c1c1a; }
+  .stu.is-absent .rest { color:#1c1c1a; }
+  .stu.is-absent .last-name { color:#c62828; }
+  .stu.is-absent .tally { color:var(--dim); }
+  .stu .tally { text-align:center;letter-spacing:0;line-height:1.5; }
+  .stu.is-not-enrolled .tally { color:#64232a; }
+  .stu.has-star .attendance-status { color:#218c50; }
+  .stu.is-late .attendance-status { color:#745717; }
+  .attendance-status { position:absolute;left:50%;right:auto;transform:translateX(-50%);top:10px;z-index:1;display:flex;align-items:center;justify-content:center;gap:5px;height:28px;max-width:calc(100% - 66px);font-size:16px;line-height:28px;white-space:nowrap;overflow:hidden;transition:opacity .12s ease;pointer-events:none; }
+  .student-actions:hover ~ .tally .attendance-status,.student-actions:focus-within ~ .tally .attendance-status { opacity:0; }
+  .attendance-icon { display:inline-flex;width:26px;height:28px;align-items:center;justify-content:center;font-size:22px;line-height:1;flex:none; }
+  #attendance-summary { flex:none;padding:8px 14px;background:#fff;border-bottom:1px solid var(--line);font-size:14px;font-weight:600;line-height:1.7; }
+  .grid { overflow-y: auto; grid-template-columns:repeat(auto-fit,minmax(215px,1fr));grid-auto-rows: minmax(min-content, auto);align-content:start; }
+  @media (max-width: 700px) {
+    .bar .hint, .bar .spacer { display: none; }
+    .bar { gap: 5px; }
+    .bar button { font-size: 12px; padding: 7px; }
+    .grid { grid-template-columns: repeat(auto-fit, minmax(215px, 1fr)); }
+  }
+.stu.is-na{background:#eaeaea;border-color:#999;color:#444;}
+.att-4,.is-na .attendance-status{color:#555;}
+</style>
+<script src="connector.js"></script>
+<style>
+  /* Five stable columns with room for the recorded warning chips. */
+  #grid { grid-template-columns:repeat(5,minmax(215px,1fr));grid-auto-rows:350px;overflow:auto; }
+  #grid .stu { box-sizing:border-box;height:350px;min-height:350px;min-width:0;overflow:hidden; }
+  #grid .stu, #grid .stu * { -webkit-user-select:none;user-select:none; }
+  #grid .stu input, #grid .stu textarea { -webkit-user-select:text;user-select:text; }
+  #grid .stu .first, #grid .stu .rest { width:100%;max-width:100%;white-space:nowrap;word-break:normal;text-align:center; }
+  #grid .stu .tally { min-height:0;max-width:100%;flex-shrink:1;overflow:auto; }
+  #grid .warning-footer { flex-shrink:0;min-height:88px; }
+  #grid .warning-footer .inline-warning { height:78px; }
+  #grid .warning-footer .warning-presets { max-height:78px; }
+  #grid .warning-footer .warning-presets button { min-width:0;max-width:100%;height:36px;min-height:36px;line-height:13px;white-space:normal;overflow-wrap:anywhere;padding:3px 4px;text-align:center; }
+  #grid .warning-footer .options-open .warning-presets { left:0;right:0;bottom:34px;max-height:190px;padding:8px;overflow-x:hidden; }
+  #attendance-summary { text-align:left; }
+  #grid .stu .tally { margin-top:18px; }
+  #grid .warning-footer { display:block;position:relative;box-sizing:border-box;height:153px;min-height:153px;padding-top:0; }
+  #grid .warning-footer > .warning-choice { position:absolute;right:0;bottom:0; }
+  #grid .warning-footer .inline-warning { position:absolute;left:0;bottom:0;display:flex;flex-direction:column;justify-content:flex-end;width:calc(100% - 48px);height:153px; }
+  #grid .warning-footer .warning-presets { max-height:153px;overflow-y:auto; }
+  #grid .warning-footer .options-open .warning-presets { right:-48px; }
+  #grid .warning-footer .inline-warning:not(.options-open) .warning-presets button { height:26px;min-height:26px;font-size:10px;line-height:11px;padding:1px 3px; }
+  #grid .warning-footer .inline-warning:not(.options-open) .warning-presets { margin:0; }
+  #resetBtn { box-sizing:border-box;flex:0 0 102px;width:102px;min-width:102px;height:36px;padding:4px;font-size:14px;line-height:18px;white-space:nowrap; }
+  #languageSwitch { box-sizing:border-box;flex:0 0 122px;width:122px;height:36px;direction:ltr; }
+  #languageSwitch button { box-sizing:border-box;flex:1 1 0;min-width:0;width:0;height:28px;padding:3px 2px;font-size:11px;line-height:20px; }
+  #startLessonNumber { direction:ltr; }
+  #grid .roster-number { box-sizing:border-box;left:auto;top:auto;right:10px;bottom:8px;width:42px;height:30px;border:1px solid var(--line);border-radius:8px;background:var(--card);font-size:18px;line-height:28px;text-align:center; }
+  #grid .warning-footer > .warning-choice { bottom:0;height:30px;min-height:30px; }
+  #grid .student-actions { width:100%;margin:0 0 8px;min-height:32px;grid-template-columns:repeat(4,minmax(0,1fr)); }
+  #grid .student-actions button { height:32px;min-height:32px;font-size:12px;padding:3px 1px; }
+  #grid .student-actions button[lang="ar"] { font-size:11px; }
+  #grid .roster-number { left:10px;right:auto;top:10px;bottom:auto; }
+  #grid .is-absent .roster-number { color:#111; }
+  #grid .is-absent .attendance-status { color:#111;font-weight:800; }
+  #grid .is-absent .attendance-icon { color:#111;font-size:25px; }
+  #grid .student-actions { width:calc(100% - 48px);margin-left:48px; }
+  #grid .warning-footer .inline-warning:not(.options-open) .warning-presets button { height:30px;min-height:30px; }
+  #grid .star-small { font-size:36px; }
+  #grid .star-big { font-size:56px; }
+  #grid .star-value { top:66%;transform:translate(-50%,-50%);font-size:19px;min-width:20px;padding:1px 2px;border-radius:50%;background:#ffe29a;color:#704300;box-shadow:0 0 0 1px #b98020; }
+  #grid .star-trophy { font-size:84px; }
+  #grid .trophy-value { font-size:15px;min-width:22px; }
+  #grid .warning-footer { height:135px;min-height:135px; }
+  #grid .warning-footer .inline-warning { height:135px; }
+  #grid .warning-footer .inline-warning:not(.options-open) .warning-presets { max-height:135px; }
+  #grid .roster-number { color:#111;background:transparent;border:0;border-radius:0;box-shadow:none; }
+  #grid .roster-number { font-weight:400;font-style:normal; }
+  #grid .roster-number.support-number { font-weight:700;font-style:italic; }
+  #grid .star-big, #grid .star-trophy { display:inline-flex;flex-direction:column;align-items:center;justify-content:flex-start;line-height:1.2; }
+  #grid .star-big svg { display:block;flex:none; }
+  #grid .star-value, #grid .trophy-value { position:absolute;left:50%;transform:translate(-50%,-50%);display:block;min-width:0;padding:0;margin:0;border:0;border-radius:0;background:transparent;box-shadow:none;color:#593600;font:800 18px/1 Arial,sans-serif;letter-spacing:0; }
+  #grid .star-value { top:43px;font-size:23px; }
+  #grid .trophy-value { top:28%;font-size:26px;line-height:28px;min-width:32px;padding:1px 2px;border-radius:9px;background:#a62718;color:#fff;box-shadow:inset 0 0 0 1px #ffc967; }
+  #grid .star-big svg path:last-child { display:none; }
+  #grid { grid-auto-rows:minmax(410px,auto); }
+  #grid .stu { height:auto;min-height:410px;padding-bottom:16px; }
+  #grid .warning-footer { flex:0 0 135px; }
+  #grid .stu .tally { flex-shrink:0;margin-top:8px;overflow:visible;max-height:none; }
+  #grid .star-display { display:flex;flex-wrap:wrap;justify-content:center;align-items:flex-end;align-content:flex-end;max-height:none;min-height:102px;overflow:visible;padding:0; }
+  #grid .star-trophy { margin-top:0; }
+</style>
+<script>
+document.getElementById('grid').addEventListener('selectstart',event=>{
+  if(!event.target.closest('input,textarea'))event.preventDefault();
+});
+</script>
+<link rel="stylesheet" href="records.css">
+<script src="records.js"></script>
+<link rel="stylesheet" href="tests.css">
+<script src="pinyin-pro.js"></script>
+<script src="qrcode.js"></script>
+<script src="hsk_data.js"></script>
+<script src="pdf.min.js"></script>
+<script src="pdf-paper.js"></script>
+<script src="tests.js"></script>
+<script src="draw.js"></script>
+<script src="import.js"></script>
+<link rel="stylesheet" href="classroom-tools.css">
+<script src="classroom-tools.js"></script>
 </body>
 </html>

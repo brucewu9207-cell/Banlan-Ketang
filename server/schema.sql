@@ -103,6 +103,7 @@ CREATE TABLE IF NOT EXISTS lesson_records (
   warned        INTEGER NOT NULL DEFAULT 0,
   warning_note  TEXT NOT NULL DEFAULT '',
   note          TEXT NOT NULL DEFAULT '',
+  extra         TEXT NOT NULL DEFAULT '',
   updated_at    TEXT NOT NULL,
   PRIMARY KEY (lesson_id, student_id)
 );
@@ -162,6 +163,15 @@ CREATE TABLE IF NOT EXISTS pay_interest (
 );
 
 -- 离线补传去重：设备断网时先存操作，联网后补传；同一个操作只执行一次
+-- 通用小文件：分组、分层、小班长、课程进度、外出卡、照片、在线测试草稿等（每位老师自己的）
+CREATE TABLE IF NOT EXISTS kt_docs (
+  teacher_id  TEXT NOT NULL,
+  key         TEXT NOT NULL,
+  value       TEXT NOT NULL,
+  updated_at  TEXT NOT NULL,
+  PRIMARY KEY (teacher_id, key)
+);
+
 CREATE TABLE IF NOT EXISTS client_ops (
   op_id       TEXT PRIMARY KEY,
   teacher_id  TEXT NOT NULL,

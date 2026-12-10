@@ -47,7 +47,7 @@ const OWNER_USERNAMES = ['mozhou'];
 const T = { bruce: { id: 'T-bruce', username: 'mozhou', displayName: 'Bruce' }, alice: { id: 'T-alice', username: 'alice' } };
 async function call(who, method, url, body) {
   const req = new Request('https://x' + url, { method, headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
-  for (const r of ctx.ketangRoutes) { if (r.m !== method) continue; const m = url.match(r.p); if (!m) continue; const res = await r.h(req, env, m, T[who]); return { status: res.status, body: await res.json() }; }
+  for (const r of ctx.ketangRoutes) { if (r.m !== method) continue; const m = url.split("?")[0].match(r.p); if (!m) continue; const res = await r.h(req, env, m, T[who]); return { status: res.status, body: await res.json() }; }
   return { status: 404, body: { error: 'no route' } };
 }
 
@@ -154,6 +154,39 @@ async function call(who, method, url, body) {
   ok(tr0.status === 400, '转交要输入班名确认');
   const tr = await call('alice', 'POST', `/api/ketang/classes/${cid}/transfer`, { username: 'mozhou', confirmName: '7B' });
   ok(tr.status === 200 && (await call('bruce', 'GET', '/api/ketang/classes/' + cid)).status === 200 && (await call('alice', 'GET', '/api/ketang/classes/' + cid)).status === 404, '班级转交给 Bruce');
+
+
+  // 8b) Mac 版页面：整节课保存（出勤阶段 → 课堂表现阶段）、补课保留、通用小文件
+  const ls0 = await call('bruce', 'POST', `/api/ketang/classes/${cid}/lessons/5/save`, { opId: 'ls-1', date: '2026-12-01', stage: 'attendance', students: [{ studentId: s1, status: 'present' }] });
+  ok(ls0.status === 400 && ls0.body.code === 'roster', '整节保存：名单不全会被拒绝');
+  const ls1 = await call('bruce', 'POST', `/api/ketang/classes/${cid}/lessons/5/save`, { opId: 'ls-2', date: '2026-12-01', stage: 'attendance', students: [{ studentId: s1, status: 'present' }, { studentId: s2, status: 'absent' }] });
+  g = await call('bruce', 'GET', '/api/ketang/classes/' + cid);
+  let rr = g.body.records.filter(r => r.lesson === 5);
+  ok(ls1.status === 200 && rr.find(r => r.student === s1).level === 'pending' && rr.find(r => r.student === s2).status === 'absent', '出勤阶段：出勤的学生参与分待录入');
+  await call('bruce', 'PUT', `/api/ketang/classes/${cid}/lessons/5/records/${s2}`, { status: 'makeup' });
+  const ls2 = await call('bruce', 'POST', `/api/ketang/classes/${cid}/lessons/5/save`, { opId: 'ls-3', date: '2026-12-01', stage: 'full', students: [{ studentId: s1, status: 'present', stars: 6, warn: 1, warningNote: '说话', note: 'x', notebook: true }, { studentId: s2, status: 'absent', stars: 3 }] });
+  g = await call('bruce', 'GET', '/api/ketang/classes/' + cid);
+  rr = g.body.records.filter(r => r.lesson === 5);
+  const x1 = rr.find(r => r.student === s1), x2 = rr.find(r => r.student === s2);
+  ok(ls2.status === 200 && x1.stars === 6 && x1.level === '' && JSON.parse(x1.extra).warn === 1 && JSON.parse(x1.extra).notebook && x1.warning_note === '说话', '课堂表现阶段：星星、警告、作业本奖励都保存');
+  ok(x2.status === 'makeup' && x2.stars === 0, '已登记的补课保留，缺勤不计星');
+  ok(g.body.lessons.find(l => l.idx === 5).date === '2026-12-01', '课次日期保存');
+  const dup = await call('bruce', 'POST', `/api/ketang/classes/${cid}/lessons/5/save`, { opId: 'ls-3', date: '2026-12-01', stage: 'full', students: [] });
+  ok(dup.body.duplicate, '整节保存重复补传只执行一次');
+  h = await call('bruce', 'GET', `/api/ketang/classes/${cid}/history`);
+  await call('bruce', 'POST', '/api/ketang/undo', { id: h.body.history.find(x => x.action === 'lesson.save').id });
+  g = await call('bruce', 'GET', '/api/ketang/classes/' + cid);
+  ok(g.body.records.find(r => r.lesson === 5 && r.student === s1).level === 'pending', '撤销整节保存，回到出勤阶段');
+  const nt = await call('bruce', 'POST', `/api/ketang/classes/${cid}/lessons/6/save`, { opId: 'ls-4', date: '2026-12-02', notTaught: true, reason: '', students: [{ studentId: s1 }, { studentId: s2 }] });
+  ok(nt.status === 400, '未授课要填原因');
+  await call('bruce', 'PUT', '/api/ketang/docs/tiers%3A' + cid, { value: [{ name: 'A', ids: [s1] }] });
+  await call('bruce', 'PUT', '/api/ketang/docs/progress', { value: { a: 1 } });
+  const d1 = await call('bruce', 'GET', '/api/ketang/docs?keys=progress,tiers:' + cid + ',none');
+  ok(d1.body.docs.progress.value.a === 1 && d1.body.docs['tiers:' + cid].value[0].name === 'A' && !d1.body.docs.none, '通用小文件读写');
+  const d2 = await call('alice', 'GET', '/api/ketang/docs?keys=progress');
+  ok(!d2.body.docs.progress, '别的老师读不到我的小文件');
+  const d3 = await call('bruce', 'GET', '/api/ketang/docs?prefix=tiers:');
+  ok(Object.keys(d3.body.docs).length === 1, '按前缀读小文件');
 
   // 9) 付费意愿
   const p = await call('alice', 'POST', '/api/ketang/pay-interest', {});
