@@ -37,7 +37,7 @@ async function safeJSON(r) { try { return await r.json(); } catch { return null;
 const OWNER_USERNAMES = ['mozhou'];
 ` + fs.readFileSync(path.join(__dirname, 'scoring.js'), 'utf8') + '\n' + fs.readFileSync(path.join(__dirname, 'ketang-module.js'), 'utf8') + '\nthis.ketangRoutes = ketangRoutes;', ctx);
 
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.wav': 'audio/wav' };
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Content-Type, Authorization', 'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS' };
 
 http.createServer(async (req, res) => {
@@ -61,7 +61,7 @@ http.createServer(async (req, res) => {
     if (url.pathname === '/api/teacher/me') return send(200, JSON.stringify({ teacher }));
     for (const r of ctx.ketangRoutes) {
       if (r.m !== req.method) continue; const m = url.pathname.match(r.p); if (!m) continue;
-      const request = new Request('http://x' + url.pathname, { method: req.method, headers: { 'Content-Type': 'application/json' }, body: ['GET', 'HEAD'].includes(req.method) ? undefined : body });
+      const request = new Request('http://x' + url.pathname + url.search, { method: req.method, headers: { 'Content-Type': 'application/json' }, body: ['GET', 'HEAD'].includes(req.method) ? undefined : body });
       const out = await r.h(request, env, m, teacher);
       return send(out.status, await out.text());
     }

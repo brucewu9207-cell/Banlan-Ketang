@@ -1,0 +1,840 @@
+/* 斑斓课堂 · 线上转接层
+ * Mac 版「课堂星星榜」的页面原样搬上线：页面还是向 /api/... 发请求，这里把这些请求接住，
+ * 改成读写斑斓线上数据库（banlan-api 的 /api/ketang）。页面代码不用改。
+ * 原则：写操作先改本机数据（页面立刻有反应），再排队上传；断网或免费额度用完时留在本机，恢复后自动补传。
+ */
+(function () {
+  'use strict';
+  const API = new URLSearchParams(location.search).get('api') || 'https://banlan-api.bruce-wu9207.workers.dev';
+  const rawFetch = window.fetch.bind(window);
+  const LS = {
+    get(k, d = null) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } },
+    del(k) { try { localStorage.removeItem(k); } catch { } },
+  };
+  const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
+  const LESSONS = 24, EXCEL_LESSONS = 22;
+  const STATUS_OF_ATT = ['present', 'absent', 'late', 'outside', 'na'];
+  const ATT_OF_STATUS = { present: 0, absent: 1, makeup: 1, late: 2, outside: 3, na: 4, '': 0 };
+
+  let token = LS.get('kt_token'), me = LS.get('kt_me');
+  const M = { boot: null, classes: [], docs: {} };   // classes: [{ id, name, d: 班级完整数据 }]
+
+  // ─── 小工具 ───
+  const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { 'Content-Type': 'application/json; charset=utf-8' } });
+  const fail = (msg, status = 400) => json({ error: msg }, status);
+  async function api(method, path, body) {
+    let r;
+    try {
+      r = await rawFetch(API + path, { method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+        body: body === undefined ? undefined : JSON.stringify(body) });
+    } catch { return { ok: false, status: 0, offline: true, data: { error: '连不上服务器，请检查网络' } }; }
+    let data = {}; try { data = await r.json(); } catch { }
+    if (r.status === 401 && token) expired();
+    if (r.status === 503) quotaNotice(data);
+    return { ok: r.ok, status: r.status, data };
+  }
+  const saveModel = () => LS.set('kt_model', { teacher: me && me.id, boot: M.boot, classes: M.classes, docs: M.docs, at: Date.now() });
+  const byName = name => M.classes.find(c => c.name === name);
+  const toDate = iso => iso ? new Date(iso + 'T00:00:00') : null;
+
+  // ─── 提示（和 Mac 版风格一致的居中弹窗） ───
+  function popup(title, text, buttons = [['知道了', null]]) {
+    return new Promise(resolve => {
+      const shell = document.createElement('div');
+      shell.style.cssText = 'position:fixed;inset:0;z-index:3000;display:flex;align-items:center;justify-content:center;background:#0005;padding:20px';
+      const panel = document.createElement('div');
+      panel.style.cssText = 'width:min(520px,92vw);padding:28px;background:#fff;border-radius:18px;box-shadow:0 16px 70px #0004;border:2px solid #80a58a;font-family:inherit;color:#244d32';
+      panel.innerHTML = `<h2 style="margin:0 0 12px;font-size:24px"></h2><p style="font-size:17px;line-height:1.7;margin:0 0 20px;white-space:pre-wrap"></p><div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap"></div>`;
+      panel.querySelector('h2').textContent = title; panel.querySelector('p').textContent = text;
+      buttons.forEach(([label, value], i) => {
+        const b = document.createElement('button'); b.textContent = label;
+        b.style.cssText = 'padding:9px 22px;border-radius:9px;font-size:16px;cursor:pointer;border:1px solid #28643d;' + (i === buttons.length - 1 ? 'background:#28643d;color:#fff' : 'background:#fff;color:#28643d');
+        b.onclick = () => { shell.remove(); resolve(value); }; panel.lastChild.append(b);
+      });
+      shell.append(panel); document.body.append(shell);
+    });
+  }
+  let quotaShown = false;
+  function quotaNotice(data) {
+    if (quotaShown) return; quotaShown = true;
+    const quota = data && data.code === 'quota';
+    popup(quota ? '今天的免费用量用完了' : '服务器暂时不可用',
+      (quota ? '斑斓课堂用的是免费服务器，每天有用量上限（阿联酋时间凌晨 4 点重置）。' : '数据库暂时连不上。') + '\n\n你的操作已经保存在这台设备上，恢复后会自动补传，不会丢。请先不要清除浏览器数据。' +
+      (quota ? '\n\n如果以后需要付费来保证不受限制，你愿意支持吗？' : ''),
+      quota ? [['我愿意付费支持', 'pay'], ['知道了', null]] : [['知道了', null]]).then(v => { if (v === 'pay') api('POST', '/api/ketang/pay-interest', { want: true }).then(r => r.ok && popup('谢谢你的支持 💛', `已登记。目前一共有 ${r.data.total} 位老师登记了付费意愿。`)); });
+  }
+  function expired() {
+    LS.del('kt_token'); token = null;
+    popup('登录已过期', '请重新登录斑斓账号。没上传的记录还保存在这台设备上，登录后会自动补传。').then(() => location.reload());
+  }
+
+  // ─── 离线操作队列 ───
+  const Q = {
+    list: LS.get('kt_queue', []), busy: false, lastError: null,
+    save() { LS.set('kt_queue', this.list); badge(); },
+    add(m, u, b, label) { this.list.push({ id: uid(), m, u, b, label, at: Date.now() }); this.save(); this.flush(); },
+    async flush() {
+      if (this.busy || !this.list.length || !token) return;
+      this.busy = true;
+      while (this.list.length) {
+        const op = this.list[0], r = await api(op.m, op.u, op.b);
+        if (r.offline || r.status === 503 || r.status >= 500 || r.status === 401) { this.lastError = r.data.error || '上传失败'; break; }
+        this.lastError = null; this.list.shift(); this.save();
+        if (!r.ok) popup('有一条记录没保存成功', `「${op.label || op.u}」：${r.data.error || r.status}\n\n页面会重新读取线上数据。`).then(() => location.reload());
+      }
+      this.busy = false; badge();
+    },
+  };
+  setInterval(() => Q.flush(), 20000);
+  addEventListener('online', () => Q.flush());
+  addEventListener('beforeunload', e => { if (Q.list.length) { e.preventDefault(); e.returnValue = ''; } });
+  function badge() {
+    let el = document.getElementById('kt-queue');
+    if (!document.body) return;
+    if (!Q.list.length) { if (el) el.remove(); return; }
+    if (!el) { el = document.createElement('button'); el.id = 'kt-queue'; document.body.append(el); el.onclick = () => popup(`${Q.list.length} 条记录待上传`, (Q.lastError ? Q.lastError + '。\n\n' : '') + '这些记录已经保存在这台设备上，网络或服务器恢复后会自动补传。', [['现在重试', 1], ['关闭', null]]).then(v => v && Q.flush()); }
+    el.style.cssText = 'position:fixed;right:14px;bottom:44px;z-index:2000;padding:7px 14px;border-radius:99px;border:0;font-size:14px;cursor:pointer;box-shadow:0 4px 14px #0003;' + (Q.lastError ? 'background:#f4b4ae;color:#5a0d08' : 'background:#f2c94c;color:#3a2c00');
+    el.textContent = (Q.lastError ? '⚠ ' : '⏳ ') + Q.list.length + ' 条待上传';
+  }
+
+  // ─── 登录 ───
+  function loginScreen() {
+    return new Promise(resolve => {
+      const show = () => {
+        const shell = document.createElement('div'); shell.id = 'kt-login';
+        shell.style.cssText = 'position:fixed;inset:0;z-index:5000;background:#f4f4f2;display:flex;align-items:center;justify-content:center;padding:24px;font-family:"Segoe UI",system-ui,-apple-system,sans-serif';
+        shell.innerHTML = `<form style="width:min(420px,94vw);background:#fff;border:1px solid #d8d8d4;border-radius:12px;padding:30px">
+          <h1 style="font-size:24px;margin:0 0 6px">★ 斑斓课堂 · 课堂星星榜</h1>
+          <p style="color:#8a8a84;font-size:14px;line-height:1.6;margin:0 0 18px">用<b>斑斓老师账号</b>登录（和斑斓汉字同一个账号）。</p>
+          <label style="display:block;font-size:13px;color:#8a8a84;margin:12px 0 5px">用户名</label>
+          <input name="u" autocomplete="username" autocapitalize="off" required style="width:100%;padding:11px;border:1px solid #d8d8d4;border-radius:8px;font-size:15px;box-sizing:border-box">
+          <label style="display:block;font-size:13px;color:#8a8a84;margin:12px 0 5px">密码</label>
+          <input name="p" type="password" autocomplete="current-password" required style="width:100%;padding:11px;border:1px solid #d8d8d4;border-radius:8px;font-size:15px;box-sizing:border-box">
+          <p class="e" style="color:#c0392b;min-height:20px;font-size:14px;margin:12px 0"></p>
+          <button style="width:100%;padding:12px;border:0;border-radius:8px;background:#1c1c1a;color:#fff;font-size:16px;cursor:pointer">登录</button>
+          <p style="color:#8a8a84;font-size:12px;margin:14px 0 0">还没有斑斓账号？先到斑斓汉字老师端注册。忘记密码请联系管理员重置。</p></form>`;
+        document.body.append(shell);
+        const f = shell.querySelector('form');
+        f.onsubmit = async e => {
+          e.preventDefault(); const btn = f.querySelector('button'); btn.disabled = true; f.querySelector('.e').textContent = '';
+          const r = await api('POST', '/api/teacher/login', { username: f.u.value.trim(), password: f.p.value });
+          btn.disabled = false;
+          if (!r.ok) { f.querySelector('.e').textContent = r.data.error || '登录失败'; return; }
+          token = r.data.token;
+          const t = r.data.teacher;
+          if (me && me.id !== t.id) { // 换了老师：清掉这台设备上上一位老师的页面数据
+            Object.keys(localStorage).filter(k => /^(starboard\.|classroom\.|records-|cls\.|kt_model|kt_queue)/.test(k)).forEach(k => LS.del(k));
+            Q.list = [];
+          }
+          me = { id: t.id, username: t.username, name: t.displayName || t.username };
+          LS.set('kt_token', token); LS.set('kt_me', me);
+          shell.remove(); resolve();
+        };
+        f.u.focus();
+      };
+      if (document.body) show(); else addEventListener('DOMContentLoaded', show, { once: true });
+    });
+  }
+
+  // ─── 读取全部数据 ───
+  async function loadAll() {
+    const cached = LS.get('kt_model');
+    const b = await api('GET', '/api/ketang/bootstrap');
+    if (!b.ok) {
+      if (cached && cached.teacher === (me && me.id)) { Object.assign(M, { boot: cached.boot, classes: cached.classes, docs: cached.docs || {} }); notice('离线中：显示的是这台设备上保存的数据'); return; }
+      throw Error(b.data.error || '连不上服务器');
+    }
+    M.boot = b.data;
+    // 还有没上传的记录时，以本机为准，避免把它们「刷没」
+    if (Q.list.length && cached && cached.teacher === me.id) { Object.assign(M, { classes: cached.classes, docs: cached.docs || {} }); return; }
+    const names = new Map();
+    M.classes = (await Promise.all(b.data.classes.map(async c => {
+      const r = await api('GET', '/api/ketang/classes/' + c.id);
+      if (!r.ok) throw Error(r.data.error || '读取班级失败');
+      let name = c.name; while (names.has(name)) name += '′'; names.set(name, 1);
+      return { id: c.id, name, d: r.data };
+    })));
+    const ids = M.classes.map(c => c.id);
+    const keys = ['progress', 'exitcard', 'banlanlink', 'tests', ...ids.flatMap(id => ['tiers:' + id, 'groups:' + id, 'manager:' + id, 'ls:' + id, 'auto:' + id])];
+    const docs = {};
+    for (let i = 0; i < keys.length; i += 50) { const r = await api('GET', '/api/ketang/docs?keys=' + encodeURIComponent(keys.slice(i, i + 50).join(','))); if (r.ok) Object.assign(docs, r.data.docs); }
+    const ph = await api('GET', '/api/ketang/docs?prefix=photo:'); if (ph.ok) Object.assign(docs, ph.data.docs);
+    M.docs = Object.fromEntries(Object.entries(docs).map(([k, v]) => [k, v.value]));
+    saveModel();
+  }
+  function notice(text) { const n = () => { const el = [...document.querySelectorAll('div')].find(d => d.style.position === 'fixed' && d.style.bottom === '0px' && /联动|斑斓课堂|连接/.test(d.textContent)); if (el) el.textContent = text; }; setTimeout(n, 1500); }
+
+  let readyPromise = null;
+  function ready() {
+    if (!readyPromise) readyPromise = (async () => {
+      if (!token) await loginScreen();
+      await loadAll();
+      Q.flush(); badge();
+      addAccountButton();
+    })();
+    return readyPromise;
+  }
+  function putDoc(key, value, label) { M.docs[key] = value; saveModel(); Q.add('PUT', '/api/ketang/docs/' + encodeURIComponent(key), { value }, label || key); }
+
+  function addAccountButton() {
+    const add = () => {
+      if (document.getElementById('kt-account')) return;
+      const b = document.createElement('button'); b.id = 'kt-account'; b.textContent = '👤 ' + (me && me.name || '');
+      b.title = '斑斓账号';
+      b.style.cssText = 'position:fixed;right:305px;bottom:4px;z-index:20;font-size:12px;padding:3px 10px;border-radius:99px;border:1px solid #c9d8cc;background:#fff;color:#285637;cursor:pointer';
+      b.onclick = async () => {
+        const v = await popup('斑斓账号：' + (me && me.name || ''), `用户名：${me && me.username}\n线上数据：${M.classes.length} 个班\n\n退出后，这台设备上的页面数据会清除；已经上传的记录不受影响。`, [['退出登录', 'out'], ['关闭', null]]);
+        if (v !== 'out') return;
+        if (Q.list.length && (await popup('还有记录没上传', `还有 ${Q.list.length} 条记录没上传，退出会丢失。确定退出吗？`, [['仍然退出', 'out'], ['取消', null]])) !== 'out') return;
+        Object.keys(localStorage).filter(k => /^(starboard\.|classroom\.|records-|cls\.|kt_)/.test(k)).forEach(k => LS.del(k));
+        location.reload();
+      };
+      document.body.append(b);
+    };
+    if (document.body) add(); else addEventListener('DOMContentLoaded', add, { once: true });
+  }
+
+  // ─── 把线上数据翻译成 Mac 版页面认识的样子 ───
+  function students(c, all = false) {
+    const list = c.d.students.filter(s => all || !s.removed);
+    const sorted = [...list].sort((a, b) => String(a.name).trim().toLocaleLowerCase().localeCompare(String(b.name).trim().toLocaleLowerCase()));
+    return sorted.map((s, i) => ({ number: String(i + 1), name: s.name, id: s.code, row: i + 3, joinDate: s.join_date || '', _id: s.id, removed: !!s.removed, note: s.note || '' }));
+  }
+  const sidOf = (c, code) => { const s = c.d.students.find(x => x.code === String(code)); return s && s.id; };
+  const codeOf = (c, sid) => { const s = c.d.students.find(x => x.id === sid); return s && s.code; };
+  const lessonOf = (c, i) => c.d.lessons.find(l => l.idx === i) || { idx: i };
+  const recsOf = (c, i) => c.d.records.filter(r => r.lesson === i);
+  const extraOf = r => { try { return r && r.extra ? JSON.parse(r.extra) : {}; } catch { return {}; } };
+  function rec(c, i, sid) {
+    let r = c.d.records.find(x => x.lesson === i && x.student === sid);
+    if (!r) { r = { lesson: i, student: sid, status: '', stars: 0, level: '', warned: 0, warning_note: '', note: '', extra: '' }; c.d.records.push(r); }
+    return r;
+  }
+  function termYear() { const y = new Date().getFullYear(), m = new Date().getMonth() + 1; return m >= 8 ? y : y - 1; }
+  function lessonDate(L) {
+    if (L.date) return L.date;
+    const m = /(\d{1,2})月(\d{1,2})日/.exec(L.title || '');
+    if (!m) return '';
+    const mo = +m[1], y = mo >= 8 ? termYear() : termYear() + 1;
+    return `${y}-${String(mo).padStart(2, '0')}-${String(+m[2]).padStart(2, '0')}`;
+  }
+  function header(L) {
+    const w = L.week || Math.floor(L.idx / 2) + 1, s = L.slot || L.idx % 2 + 1;
+    let h = `Week${w}_Lesson${s}`;
+    const d = L.date;
+    if (d) h += ` · ${+d.slice(5, 7)}月${+d.slice(8, 10)}日`;
+    else if (L.title && !L.not_taught) h += ' · ' + L.title;
+    if (L.not_taught) {
+      const t = String(L.title || '');
+      h += '（不计统计）【未授课】' + (t.includes('【未授课】') ? t.split('【未授课】').pop() : t);
+    }
+    return h;
+  }
+  function occupied(c, i) {
+    const L = lessonOf(c, i);
+    if (L.not_taught) return true;
+    return recsOf(c, i).some(r => (r.status && r.status !== 'na') || r.stars || r.level || r.note || r.warning_note || r.warned || r.extra);
+  }
+  function entry(c, r, sid) {
+    const x = extraOf(r), att = ATT_OF_STATUS[r ? r.status : ''] ?? 0;
+    return { id: codeOf(c, sid), att, makeup: !!r && r.status === 'makeup', crownAward: !!x.crown && (att === 0 || att === 2), star: r ? r.stars || 0 : 0,
+      warn: x.warn || (r && r.warned ? 1 : 0), notebookAward: !!x.notebook && (att === 0 || att === 2), warningNote: r ? r.warning_note || '' : '', note: r ? r.note || '' : '' };
+  }
+  function lessonRecord(c, i) {
+    const L = lessonOf(c, i);
+    if (i === undefined || i === null) {
+      const list = [];
+      for (let k = 0; k < LESSONS; k++) if (occupied(c, k)) { const Lk = lessonOf(c, k); list.push({ lesson: k, date: lessonDate(Lk), occupied: true, header: header(Lk) }); }
+      return { class: c.name, lessons: list, revision: 'online' };
+    }
+    if (!occupied(c, i)) throw Error('所选课次还没有保存记录。');
+    return { lesson: i, date: lessonDate(L), occupied: true, header: header(L), class: c.name, revision: 'online',
+      students: students(c).map(s => entry(c, c.d.records.find(x => x.lesson === i && x.student === s._id), s._id)) };
+  }
+
+  // 计分（和后台同一套 scoring.js）
+  function scored(c) {
+    const d = c.d, settings = d.class.settings || {};
+    const records = d.records.map(r => ({ ...r, warned: !!r.warned, starsForScore: r.level === 'poor' ? 0 : r.stars, raw: !!(r.stars || r.level || r.note || r.warned) }));
+    const cls = { lessons: d.lessons.map(l => ({ ...l, notTaught: !!l.not_taught })), students: d.students.map(s => ({ id: s.id, code: s.code, name: s.name, extraStars: s.extra_stars })),
+      records, assessments: d.assessments, scores: d.scores, finalQuizIncluded: !!settings.finalQuizIncluded };
+    return { results: StarScoring.scoreClass(cls, d.scheme.config), stars: StarScoring.starTotals(cls) };
+  }
+  function gradeOf(c, total) { if (total === null) return ''; const g = c.d.scheme.config.grades; return g.find(([lim]) => lim === null || total < lim)[1]; }
+  function leaderboard(c) {
+    const { results } = scored(c), cfg = c.d.scheme.config;
+    const maxima = [cfg.attendance.points, cfg.participation.points, cfg.units.items.ls, cfg.units.items.read, cfg.units.items.write, cfg.pbl.items.process, cfg.pbl.items.outcome];
+    const res = new Map(results.map(r => [r.id, r]));
+    const rows = students(c).map(s => {
+      const lessonStars = new Array(LESSONS).fill(0), lessonParticipation = new Array(LESSONS).fill(null);
+      let total = 0;
+      for (let i = 0; i < LESSONS; i++) {
+        const L = lessonOf(c, i), r = c.d.records.find(x => x.lesson === i && x.student === s._id);
+        if (!r || r.status === 'na' || L.not_taught) continue;
+        lessonStars[i] = r.stars || 0; total += lessonStars[i];
+        if (i < EXCEL_LESSONS && ['present', 'late'].includes(r.status) && r.level !== 'pending')
+          lessonParticipation[i] = r.warned ? (lessonStars[i] ? 4 : 3) : 5 + lessonStars[i];
+      }
+      const st = c.d.students.find(x => x.id === s._id); total += (st && st.extra_stars) || 0;
+      const x = res.get(s._id) || {};
+      const categoryValues = [x.att, x.part, x.ls, x.read, x.write, x.process, x.outcome].map(v => v == null ? null : v);
+      const done = categoryValues.map((v, k) => [v, maxima[k]]).filter(([v]) => typeof v === 'number');
+      let grade = { grade: '', percent: null, completedMax: 0, final: false };
+      if (done.length) {
+        const earned = done.reduce((a, [v]) => a + v, 0), mx = done.reduce((a, [, m]) => a + m, 0);
+        const percent = Math.round(Math.min(100, earned) * 10) / 10;
+        grade = { grade: gradeOf(c, percent), percent, completedMax: mx, final: mx === 100 };
+      }
+      return { id: s.id, name: s.name, stars: total, lessonStars, lessonParticipation, categoryValues, ...grade };
+    });
+    rows.sort((a, b) => b.stars - a.stars || a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+    let prev = null, rank = 0; rows.forEach((r, i) => { if (r.stars !== prev) rank = i + 1; r.rank = rank; prev = r.stars; });
+    return { class: c.name, students: rows };
+  }
+
+  // ─── 保存一节课（Mac 版的 /api/sync） ───
+  function sync(p) {
+    const c = byName(p.class); if (!c) throw Error('未知班级');
+    const i = p.lesson; if (!Number.isInteger(i) || i < 0 || i >= LESSONS) throw Error('请选择有效课次。');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(p.date || ''))) throw Error('日期无效');
+    const notTaught = p.notTaught === true, reason = String(p.lessonNote || '').trim();
+    if (notTaught && (!reason || reason.length > 1000)) throw Error('请填写占课原因（最多1000字）。');
+    const L = lessonOf(c, i);
+    if (L.not_taught && !notTaught) throw Error('该课次已标记未授课，不能覆盖为普通考勤记录。请先核对课次。');
+    const roster = students(c), byCode = new Map((p.students || []).map(x => [String(x.id), x]));
+    const list = roster.filter(s => byCode.has(s.id));
+    if (list.length !== roster.length) throw Error('名单与线上不一致，请刷新页面。');
+    if (p.preview) return { occupied: occupied(c, i), revision: 'online', count: roster.length, file: '' };
+    const stage = p.saveStage === 'attendance' && !notTaught ? 'attendance' : 'full';
+    const out = [];
+    for (const s of roster) {
+      const e = byCode.get(s.id); let att = e.att, star = e.star || 0, warn = e.warn || 0;
+      if (notTaught) { star = 0; warn = 0; }
+      if (s.joinDate && p.date < s.joinDate) { att = 4; star = 0; warn = 0; }
+      if (![0, 1, 2, 3, 4].includes(att) || !Number.isInteger(star) || star < 0 || !Number.isInteger(warn) || warn < 0) throw Error('星数和警告次数必须为非负整数。');
+      const notebook = !notTaught && e.notebookAward === true, crown = !notTaught && e.crownAward === true;
+      if (notebook && (star < 5 || ![0, 2].includes(att))) throw Error('作业奖励需要出勤或迟到，且总积分至少为5。');
+      if (crown && (![0, 2].includes(att) || star < 5 + (notebook ? 5 : 0))) throw Error('皇冠奖励需要出勤或迟到，且积分包含对应的5分。');
+      out.push({ studentId: s._id, status: STATUS_OF_ATT[att], stars: star, warn, warningNote: String(e.warningNote || '').slice(0, 1800), note: String(e.note || '').slice(0, 2000), notebook, crown });
+    }
+    // 本机先改（和后台同样的规则）
+    Object.assign(L, { date: p.date, not_taught: notTaught ? 1 : 0, title: notTaught ? reason : (L.not_taught ? '' : L.title) });
+    if (!c.d.lessons.includes(L)) c.d.lessons.push(L);
+    const joined = new Map(roster.map(s => [s._id, s.joinDate]));
+    for (const x of out) {
+      const r = rec(c, i, x.studentId); let status = x.status;
+      if (r.status === 'makeup' && status === 'absent') status = 'makeup';
+      if (stage === 'attendance') {
+        r.status = status; r.level = r.level && r.level !== 'pending' ? r.level : (['present', 'late'].includes(status) ? 'pending' : '');
+      } else {
+        const counted = ['present', 'late'].includes(status), ex = {};
+        if (x.warn) ex.warn = x.warn; if (x.notebook && counted) ex.notebook = true; if (x.crown && counted) ex.crown = true;
+        Object.assign(r, { status, stars: counted ? x.stars : 0, level: '', warned: 0, warning_note: x.warningNote, note: x.note, extra: notTaught || !Object.keys(ex).length ? '' : JSON.stringify(ex) });
+      }
+      void joined;
+    }
+    saveModel();
+    Q.add('POST', `/api/ketang/classes/${c.id}/lessons/${i}/save`, { opId: uid(), date: p.date, notTaught, reason, stage, students: out }, `${c.name} 第 ${Math.floor(i / 2) + 1} 周第 ${i % 2 + 1} 节${stage === 'attendance' ? '出勤' : '课堂记录'}`);
+    return { ok: true };
+  }
+
+  function todayAttendance(date) {
+    return { date, classes: M.classes.map(c => {
+      const people = new Map(students(c).map(s => [s._id, s]));
+      const lessons = [];
+      for (let i = 0; i < LESSONS; i++) {
+        const L = lessonOf(c, i);
+        if (L.not_taught || lessonDate(L) !== date || !occupied(c, i)) continue;
+        lessons.push({ lesson: i, students: recsOf(c, i).filter(r => people.has(r.student)).map(r => ({ id: people.get(r.student).id, att: ATT_OF_STATUS[r.status] ?? 0, makeup: r.status === 'makeup', name: people.get(r.student).name, number: people.get(r.student).number })) });
+      }
+      return { class: c.name, lessons };
+    }) };
+  }
+  function absences(c) {
+    const people = new Map(students(c).map(s => [s._id, s])), items = [];
+    for (let i = 0; i < LESSONS; i++) {
+      const L = lessonOf(c, i); if (L.not_taught || !occupied(c, i)) continue;
+      for (const r of recsOf(c, i)) if ((r.status === 'absent' || r.status === 'makeup') && people.has(r.student)) {
+        const s = people.get(r.student); items.push({ lesson: i, date: lessonDate(L), id: s.id, makeup: r.status === 'makeup', name: s.name, number: s.number });
+      }
+    }
+    return { class: c.name, absences: items };
+  }
+
+  function termState() {
+    const y = termYear(), saved = M.classes.reduce((n, c) => n + lessonRecord(c).lessons.length, 0);
+    const current = (M.boot && M.boot.term && M.boot.term.name) || 'Term 1';
+    const TL = { 'Term 1': '第一学期', 'Term 2': '第二学期', 'Term 3': '第三学期' };
+    return { year: `${y}-${y + 1}`, current, archives: [], label: `${y}-${y + 1} ${TL[current] || current}`, next: '', savedLessons: saved };
+  }
+
+  async function manageStudent(p) {
+    const c = byName(p.class); if (!c) throw Error('未知班级');
+    if (p.action === 'add') {
+      const name = String(p.name || '').trim(), code = String(p.id || '').trim();
+      if (!name || !code) throw Error('请填写姓名和学号。');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(String(p.date || ''))) throw Error('请填写转入日期。');
+      const r = await api('POST', `/api/ketang/classes/${c.id}/students`, { students: [{ code, name, joinDate: p.date, number: c.d.students.length + 1 }] });
+      if (!r.ok) throw Error(r.data.error || '添加失败');
+      if (!r.data.added.length) throw Error((r.data.skipped[0] || {}).reason || '没有添加');
+    } else if (p.action === 'remove' || p.action === 'restore') {
+      const s = c.d.students.find(x => x.code === String(p.id)); if (!s) throw Error('学生不在名单中');
+      if (p.action === 'remove' && s.removed) throw Error('该学生已经移出');
+      if (p.action === 'remove' && p.current) sync({ ...p.current, class: c.name, preview: false });
+      const r = await api('PUT', `/api/ketang/classes/${c.id}/students/${encodeURIComponent(s.id)}`, { removed: p.action === 'remove' });
+      if (!r.ok) throw Error(r.data.error || '操作失败');
+    } else throw Error('无效操作');
+    await reloadClass(c);
+    return { ok: true, students: students(c) };
+  }
+  async function reloadClass(c) {
+    await Q.flush();
+    const r = await api('GET', '/api/ketang/classes/' + c.id);
+    if (r.ok) { c.d = r.data; saveModel(); }
+  }
+
+  async function createClass(p) {
+    const name = String(p.name || '').trim(); if (!name) throw Error('请填写班级名称。');
+    if (byName(name)) throw Error('同名班级已存在，不会覆盖。');
+    const list = Array.isArray(p.students) ? p.students : [];
+    if (!list.length || list.length > 80) throw Error('请导入 1 至 80 名学生。');
+    const own = (M.boot.schemes || []).filter(s => s.mine).sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)))[0];
+    const r = await api('POST', '/api/ketang/classes', { name, schemeId: own ? own.id : 'standard' });
+    if (!r.ok) throw Error(r.data.error || '建班失败');
+    let n = 1; const used = new Set();
+    const studs = list.map((s, i) => { let code = String(s.id || '').trim(); if (!code) { while (used.has('LOCAL' + String(n).padStart(6, '0'))) n++; code = 'LOCAL' + String(n++).padStart(6, '0'); } used.add(code); return { code, name: String(s.name).trim(), number: i + 1 }; });
+    const a = await api('POST', `/api/ketang/classes/${r.data.id}/students`, { students: studs });
+    if (!a.ok) throw Error(a.data.error || '添加学生失败');
+    const g = await api('GET', '/api/ketang/classes/' + r.data.id);
+    const c = { id: r.data.id, name, d: g.data }; M.classes.push(c); saveModel();
+    return { ok: true, name, file: '', students: students(c) };
+  }
+
+  function makeup(p) {
+    const c = byName(p.class); if (!c) throw Error('班级未关联。');
+    const sid = sidOf(c, p.id); if (!sid) throw Error('找不到该学生。');
+    const r = c.d.records.find(x => x.lesson === p.lesson && x.student === sid);
+    if (p.done && (!r || r.status !== 'absent')) throw Error('该课次不是缺勤，不能登记补课。');
+    if (!p.done && (!r || r.status !== 'makeup')) throw Error('该课次没有补课登记。');
+    r.status = p.done ? 'makeup' : 'absent'; saveModel();
+    Q.add('PUT', `/api/ketang/classes/${c.id}/lessons/${p.lesson}/records/${encodeURIComponent(sid)}`, { opId: uid(), status: r.status }, `${c.name} 补课登记`);
+    return { ok: true };
+  }
+
+
+  // ─── 总表（学期记录）：按 Mac 版 Excel 的格子位置，把线上数据摆成一个「虚拟工作簿」 ───
+  const R = '学生名单 Roster', C = '课堂记录 Class Record', U = 'Unit Tests 单元测评', P = 'PBL Projects 项目评分', REP = '学生报告 Student Report';
+  const ATT_LABEL = { present: '✓ Present', absent: '✖ Absent', late: '⏰ Late', outside: '🚫 outside', na: 'N/A', makeup: '📝 Makeup' };
+  const STATUS_OF_LABEL = { '✓ Present': 'present', '✖ Absent': 'absent', '❌ Absent': 'absent', '⏰ Late': 'late', '🚫 outside': 'outside', '🚫 未进班': 'outside', '🚫 N/A 未进班': 'outside', '⬜ N/A 未进班': 'outside', 'N/A': 'na', '📝 Makeup': 'makeup', '': '' };
+  const INSTRUCTIONS = ["阿联酋中文课程 课堂记录与成绩跟踪表", "UAE Chinese Curriculum - Class Record & Grade Tracker  |  AY 2026-2027", "【工作流程 Workflow】", "学期开始: 在「学生名单」填学校/教师/班级/学期/创建日期 + 录入学生(只填一次)", "每节课(2-3分钟): 在「课堂记录」找到本节课列(W3 L1=第3周第1节), 下拉勾选异常学生", "参与：无星无警告5分；有星无警告5+星数（最高10分）；无星有警告3分；有星有警告4分。", "    备注: 记录具体事件作为证据(可选但建议)", "每Unit末: 在「Unit Tests」填单元测评(听说/认读/书写), 在「PBL Projects」填项目分", "学期末: 「期末汇总」自动算总分等级; 「学生报告」选学生姓名打印个人报告", "【评分构成 Scoring】", "Attendance 出勤(10) = 出勤率×10 | Participation 参与(10) = 课堂表现平均", "听说(20)/认读(15)/书写(15) = 各项取已填测评中的最高分——Unit 1–4 和期末小测分别比较, 空白不计入", "PBL过程(15)/成果(15) = 已填项目的平均——做几次算几次, 空白不计入 (4栏为预留上限)  |  总分100 → 等级按 MOE 16档 (A+≥97 … E-≥50 F<50), 表内等级仅供参考, 上报以分数为准", "【评分标准 Rubrics】", "出勤 Attendance (10):", "出勤率：出勤和迟到算出勤，缺勤和未进班算未出勤；缺勤后完成补课任务、在「📝 补课登记」标记后（📝 Makeup）算出勤。未记录课次及N/A（尚未转入）不计入平均。", "参与 Participation (10):", "Normal=5分；Excellent>5分；Poor<5分。星数、警告次数独立完整记录，不抵消、不封顶；参与栏显示星数，警告次数及内容保存于备注。", "听说 Listening & Speaking (20):", "  17-20: 听懂课堂指令, 发音清晰能回答  |  13-16: 提示下能听懂关键词并说出短语  |  0-12: 理解表达有限", "认读 Reading (15):", "  13-15: 认读≥80%已学字词, 能朗读句子  |  10-12: 认读50-79%  |  0-9: 认读<50%", "书写 Writing (15):", "  13-15: 笔顺正确书写整洁  |  10-12: 字形可辨偶有错误  |  0-9: 笔顺错误多书写困难", "PBL过程 Process (15):", "  13-15: 积极贡献协作, 尝试用中文  |  10-12: 完成分配任务能配合  |  0-9: 参与很少", "PBL成果 Outcome (15):", "  13-15: 作品用心, 使用目标语言  |  10-12: 完成且达基本要求  |  0-9: 未完成或不达标", "【颜色规则 Colors】", "🔓 浅黄/粉色 = 老师填写区   🔒 浅蓝色 = 自动计算(锁定, 保证公正)", "【删除学生 Removing a Student】", "在「学生名单」删除姓名后: 所有自动统计立即清空", "但老师手动勾选的出勤/参与记录不会自动消失, 会变成红色高亮提示", "→ 看到红色单元格 = 孤儿数据, 请选中后按Delete键清除", "【导出PDF报告 Export PDF】", "单个学生报告:", "  1. 打开「学生报告」, 在顶部下拉框选择学生", "  2. 文件 → 导出 → 创建PDF/XPS → 保存 (或: 文件 → 打印 → 打印机选 Microsoft Print to PDF)", "  3. 自动输出一页A4报告(含分数+评语+签名行)", "  Mac用户: 文件 → 打印 → 左下角PDF → 存储为PDF", "全班批量导出:", "  1. 打开「全班报告」sheet (每个学生自动占一页, 已设好分页)", "  2. 文件 → 导出 → 创建PDF/XPS → 一次得到全班报告册(每生一页)", "  3. 班级不足40人时, 多余空白页可在打印时指定页码范围跳过", "【常见问题 FAQ】", "学生中途转入：在名单空行添加学生并填写转入日期。日期前自动标N/A，不计入出勤率和参与分；日期当天起正常考核。", "学生请假一节课: 出勤栏标「✖ Absent」，该课次计未出勤，参与分不计入(人不在无法参与)。完成补课任务后在「📝 补课登记」标记，改为「📝 Makeup」并按出勤计算；参与分仍不计入。", "期末小测: 和 Unit 1–4 一起参与「各项取最高」, 不用另外设置", "一个老师多个班: 每班一个文件, 文件名加班级编号", "修改锁定区: 审阅 → 撤销工作表保护(无密码)"];
+  const colName = n => { let o = ''; while (n) { const k = (n - 1) % 26; o = String.fromCharCode(65 + k) + o; n = Math.floor((n - 1) / 26); } return o; };
+  const colNum = a => { let n = 0; for (const ch of a.match(/^[A-Z]+/)[0]) n = n * 26 + ch.charCodeAt(0) - 64; return n; };
+  const rowNum = a => Number(a.match(/\d+$/)[0]);
+  let SPECS = null;
+  function inputSpecs() {
+    if (SPECS) return SPECS;
+    const sp = { [R]: {}, [C]: {}, [U]: {}, [P]: {}, [REP]: {} };
+    for (const a of ['C1', 'G1', 'E2']) sp[R][a] = { type: 'text' };
+    sp[R].H2 = { type: 'date' }; sp[R].C2 = { type: 'select', options: ['Term 1', 'Term 2', 'Term 3'] };
+    for (let r = 5; r < 45; r++) { for (const c of 'BCD') sp[R][c + r] = { type: 'text' }; sp[R]['E' + r] = { type: 'date' }; }
+    const ATT = ['', '✓ Present', '✖ Absent', '⏰ Late', '🚫 outside', 'N/A', '📝 Makeup'];
+    for (let L = 0; L < LESSONS; L++) for (let r = 3; r < 43; r++) for (let j = 0; j < 3; j++) sp[C][colName(5 + L * 3 + j) + r] = j === 0 ? { type: 'select', options: ATT } : j === 1 ? { type: 'stars' } : { type: 'text' };
+    for (const a of ['C3', 'F3', 'I3', 'L3']) sp[U][a] = { type: 'text' };
+    for (let r = 5; r < 45; r++) for (let c = 3; c < 18; c++) sp[U][colName(c) + r] = { type: 'number', min: 0, max: (c - 3) % 3 === 0 ? 20 : 15 };
+    for (const a of ['C2', 'E2', 'G2', 'I2']) sp[P][a] = { type: 'text' };
+    for (let r = 4; r < 44; r++) for (let c = 3; c < 11; c++) sp[P][colName(c) + r] = { type: 'number', min: 0, max: 15 };
+    sp[REP].C3 = { type: 'student' };
+    return (SPECS = sp);
+  }
+  // 总表里的学生顺序：全部学生（含已移出）按姓名排，第 5 行起
+  function bookRows(c) {
+    return [...c.d.students].sort((a, b) => String(a.name).trim().toLocaleLowerCase().localeCompare(String(b.name).trim().toLocaleLowerCase())).slice(0, 40)
+      .map((s, i) => ({ s, row: 5 + i }));
+  }
+  const aid = (c, kind, idx) => `${c.id}-${kind}${idx}`;
+  const unitAid = (c, u) => u === 4 ? aid(c, 'final_quiz', 0) : aid(c, 'unit', u);
+  const scoreVal = (c, a, sid, item) => { const x = c.d.scores.find(v => v.assessment === a && v.student === sid && v.item === item); return x ? x.value : null; };
+  const lsOf = (c, a, sid) => { const l = scoreVal(c, a, sid, 'listen'), s = scoreVal(c, a, sid, 'speak'); return l != null && s != null ? l + s : scoreVal(c, a, sid, 'ls'); };
+  function partText(r, L) {
+    if (!r) return null;
+    if (L && L.not_taught) return r.status ? '—' : null;
+    if (r.level === 'pending') return '待录入';
+    if (r.level === 'excellent') return '⭐ Excellent';
+    if (r.level === 'normal') return '➖ Normal';
+    if (r.level === 'poor') return r.stars ? `⭐×${r.stars} · Poor` : '⚠️ Poor';
+    if (['present', 'late'].includes(r.status) || r.stars) return '⭐×' + (r.stars || 0);
+    return null;
+  }
+  function noteText(c, L, r) {
+    if (!r) return null;
+    if (r.warned) return '警告：' + (r.warning_note || '');
+    return r.note || null;
+  }
+  function reportComment(name, v) {
+    const [att, part, ls, rd, wr, pr, ou, total, grade] = v, N = x => typeof x === 'number' ? x : 0, g = String(grade || '')[0];
+    if (!name) return '';
+    if (total === '' || total == null) return 'No assessment data recorded yet. 暂无评估数据。';
+    const head = g === 'A' ? ' has achieved an outstanding result in Chinese this term' : g === 'B' ? ' has achieved a very good result in Chinese this term' : g === 'C' ? ' has achieved a satisfactory result in Chinese this term' : g === 'D' ? ' has passed Chinese this term' : ' has not yet reached the passing standard this term';
+    return name + head + `, with a total score of ${total}/100 (Grade ${grade}).` +
+      (N(att) >= 9 ? ' Attendance was excellent' : N(att) >= 7 ? ' Attendance was generally good' : ' Attendance needs improvement') +
+      (N(part) >= 9 ? ', and participation in class was active and enthusiastic.' : N(part) >= 6 ? ', and participation in class was steady.' : ', and more active participation in class is encouraged.') +
+      (N(ls) + N(rd) + N(wr) >= 42 ? ' Language skills across listening, speaking, reading and writing are strong for this level.' : N(ls) + N(rd) + N(wr) >= 30 ? ' Language skills are developing steadily across listening, speaking, reading and writing.' : ' Language skills would benefit from more practice and support.') +
+      (N(pr) + N(ou) >= 26 ? ' Project-based learning showed great effort and creativity.' : N(pr) + N(ou) >= 20 ? ' Project tasks were completed to a good standard.' : ' Greater engagement in project work is encouraged.') +
+      (g === 'A' ? ' Keep up the excellent work!' : g === 'B' || g === 'C' ? ' With continued effort, further progress is expected next term.' : ' Regular review at home is recommended to build confidence.');
+  }
+  const revision = c => 'online-' + (c.rev || 0);
+  function workbook(c) {
+    const rows = bookRows(c), meta = (c.d.class.settings || {}).meta || {}, term = termState();
+    const inputs = { [R]: {}, [C]: {}, [U]: {}, [P]: {}, [REP]: {} };
+    for (const a of Object.keys(inputSpecs()[R])) inputs[R][a] = null;
+    Object.assign(inputs[R], { C1: c.d.class.school || null, G1: meta.G1 || (me && me.name) || null, E2: c.name, H2: meta.H2 || null, C2: meta.C2 || (M.boot && M.boot.term && M.boot.term.name) || 'Term 1' });
+    for (const { s, row } of rows) Object.assign(inputs[R], { ['B' + row]: s.removed ? s.name + '【已移出】' : s.name, ['C' + row]: s.code, ['D' + row]: s.removed ? '【已移出】' + (s.note ? '；' + s.note : '') : (s.note || null), ['E' + row]: s.join_date || null });
+    for (const a of Object.keys(inputSpecs()[C])) inputs[C][a] = null;
+    for (const { s, row } of rows) for (let L = 0; L < LESSONS; L++) {
+      const r = c.d.records.find(x => x.lesson === L && x.student === s.id); if (!r) continue;
+      const base = 5 + L * 3, rr = row - 2;
+      inputs[C][colName(base) + rr] = ATT_LABEL[r.status] || null;
+      inputs[C][colName(base + 1) + rr] = partText(r, lessonOf(c, L));
+      inputs[C][colName(base + 2) + rr] = noteText(c, L, r);
+    }
+    for (const a of Object.keys(inputSpecs()[U])) inputs[U][a] = null;
+    ['C3', 'F3', 'I3', 'L3'].forEach((a, u) => { const x = c.d.assessments.find(v => v.id === aid(c, 'unit', u)); inputs[U][a] = (x && x.title) || '(Topic 主题)'; });
+    for (const { s, row } of rows) for (let u = 0; u < 5; u++) {
+      const a = unitAid(c, u);
+      inputs[U][colName(3 + u * 3) + row] = lsOf(c, a, s.id); inputs[U][colName(4 + u * 3) + row] = scoreVal(c, a, s.id, 'read'); inputs[U][colName(5 + u * 3) + row] = scoreVal(c, a, s.id, 'write');
+    }
+    for (const a of Object.keys(inputSpecs()[P])) inputs[P][a] = null;
+    ['C2', 'E2', 'G2', 'I2'].forEach((a, k) => { const x = c.d.assessments.find(v => v.id === aid(c, 'pbl', k)); inputs[P][a] = (x && x.title) || '(Task 任务名称)'; });
+    for (const { s, row } of rows) for (let k = 0; k < 4; k++) { inputs[P][colName(3 + k * 2) + (row - 1)] = scoreVal(c, aid(c, 'pbl', k), s.id, 'process'); inputs[P][colName(4 + k * 2) + (row - 1)] = scoreVal(c, aid(c, 'pbl', k), s.id, 'outcome'); }
+    const active = rows.filter(x => !x.s.removed);
+    inputs[REP].C3 = (c.d.class.settings || {}).reportStudent || (active[0] && active[0].s.name) || null;
+    const { results } = scored(c), res = new Map(results.map(r => [r.id, r]));
+    const students = [], summary = [], reports = [];
+    for (let row = 5; row < 45; row++) {
+      const x = rows.find(v => v.row === row), st = { row, name: x ? inputs[R]['B' + row] : '', id: x ? x.s.code : '' };
+      students.push(st); if (!x) continue;
+      const r = res.get(x.s.id) || {}, B = v => v == null ? '' : v;
+      const values = [B(r.att), B(r.part), B(r.ls), B(r.read), B(r.write), B(r.process), B(r.outcome), B(r.total), r.total == null ? '' : r.grade];
+      summary.push({ ...st, values, raw: values });
+      reports.push({ ...st, values, comment: reportComment(st.name, values) });
+    }
+    return { class: c.name, revision: revision(c), inputs, specs: inputSpecs(), students, summary, reports,
+      metadata: { C1: inputs[R].C1 || '', G1: inputs[R].G1 || '', C2: inputs[R].C2, E2: c.name, I1: 'AY ' + term.year }, instructions: INSTRUCTIONS };
+  }
+
+  // 总表里改了格子 → 翻译成线上操作
+  async function editWorkbook(p) {
+    const c = byName(p.class); if (!c) throw Error('未知班级');
+    if (p.revision !== revision(c)) throw Error('数据已被其他页面修改。请保留草稿并重新读取后核对。');
+    const edits = Array.isArray(p.edits) ? p.edits : []; if (edits.length > 4000) throw Error('修改数量无效');
+    const sp = inputSpecs(), rows = bookRows(c), byRow = new Map(rows.map(x => [x.row, x.s]));
+    const settings = { ...(c.d.class.settings || {}) }, meta = { ...(settings.meta || {}) };
+    let changed = 0, classPatch = null, recordPatches = new Map(), rosterOps = [];
+    for (const e of edits) {
+      const { sheet, cell } = e; let value = e.value == null ? '' : e.value;
+      if (!sp[sheet] || !sp[sheet][cell]) throw Error('禁止修改模板公式或非录入区域');
+      const spec = sp[sheet][cell];
+      if (spec.type === 'number' && value !== '' && !(Number.isInteger(value) && value >= spec.min && value <= spec.max)) throw Error(cell + ' 需要填写 0–' + spec.max + ' 的整数，未测评请留空');
+      if (spec.type === 'select' && !spec.options.includes(value)) throw Error(cell + ' 选项无效');
+      if (spec.type === 'stars' && value !== '' && !/^(?:⭐×\d+(?: · Poor)?|⭐ Excellent|➖ Normal|⚠️ Poor|待录入)$/.test(value)) throw Error('参与记录需要有效星数。');
+      if ((spec.type === 'text' || spec.type === 'student') && (typeof value !== 'string' || value.length > 3000)) throw Error('文字内容无效或过长');
+      changed++;
+      if (sheet === R) {
+        if (cell === 'C1') classPatch = { ...(classPatch || {}), school: value };
+        else if (['G1', 'H2', 'C2'].includes(cell)) meta[cell] = value;
+        else if (cell === 'E2') { if (value && value !== c.name) classPatch = { ...(classPatch || {}), name: value }; }
+        else rosterOps.push({ row: rowNum(cell), col: cell[0], value });
+      } else if (sheet === C) {
+        const n = colNum(cell) - 5, L = Math.floor(n / 3), j = n % 3, s = byRow.get(rowNum(cell) + 2);
+        if (!s) continue;
+        const key = L + '|' + s.id, cur = recordPatches.get(key) || { L, s, patch: {} }; recordPatches.set(key, cur);
+        if (j === 0) cur.patch.status = STATUS_OF_LABEL[value] ?? '';
+        else if (j === 1) {
+          const m = /^⭐×(\d+)( · Poor)?$/.exec(value);
+          if (m) Object.assign(cur.patch, { stars: +m[1], level: m[2] ? 'poor' : '' });
+          else Object.assign(cur.patch, { stars: 0, level: { '⭐ Excellent': 'excellent', '➖ Normal': 'normal', '⚠️ Poor': 'poor', '待录入': 'pending' }[value] || '' });
+        } else {
+          if (value.startsWith('警告：')) Object.assign(cur.patch, { warned: true, warningNote: value.slice(3), note: '' });
+          else {
+            const m = /^\d{4}-\d{2}-\d{2}；星 (\d+)；警告 (\d+)((?:；作业本 5)?)(?:；警告内容：([^；]*))?(?:；(.*))?$/.exec(value);
+            if (m) { const rest = (m[5] || '').split('；').filter(x => x !== '皇冠奖励 5'); Object.assign(cur.patch, { warned: false, warningNote: m[4] || '', note: rest.join('；'), extra: { warn: +m[2], notebook: !!m[3], crown: (m[5] || '').includes('皇冠奖励 5') } }); }
+            else Object.assign(cur.patch, { warned: false, note: value });
+          }
+        }
+      } else if (sheet === U) {
+        const r = rowNum(cell), col = colNum(cell);
+        if (r === 3) { const u = (col - 3) / 3; Q.add('PUT', `/api/ketang/classes/${c.id}/assessments/${encodeURIComponent(aid(c, 'unit', u))}`, { title: value }, '单元主题'); const a = c.d.assessments.find(x => x.id === aid(c, 'unit', u)); if (a) a.title = value; continue; }
+        const s = byRow.get(r); if (!s) continue;
+        const u = Math.floor((col - 3) / 3), item = ['ls', 'read', 'write'][(col - 3) % 3], a = unitAid(c, u);
+        if (item === 'ls') { // 直接改合计：清掉听、说分项
+          for (const it of ['listen', 'speak']) if (scoreVal(c, a, s.id, it) != null) setScore(c, a, s.id, it, null);
+        }
+        setScore(c, a, s.id, item, value === '' ? null : value);
+      } else if (sheet === P) {
+        const r = rowNum(cell), col = colNum(cell);
+        if (r === 2) { const k = (col - 3) / 2; Q.add('PUT', `/api/ketang/classes/${c.id}/assessments/${encodeURIComponent(aid(c, 'pbl', k))}`, { title: value }, 'PBL 任务名'); const a = c.d.assessments.find(x => x.id === aid(c, 'pbl', k)); if (a) a.title = value; continue; }
+        const s = byRow.get(r + 1); if (!s) continue;
+        const k = Math.floor((col - 3) / 2), item = (col - 3) % 2 ? 'outcome' : 'process';
+        setScore(c, aid(c, 'pbl', k), s.id, item, value === '' ? null : value);
+      } else if (sheet === REP) settings.reportStudent = value;
+    }
+    // 名单：改名、备注、转入日期、新增；学号不能直接改
+    const newRows = new Map();
+    for (const op of rosterOps) {
+      const s = byRow.get(op.row);
+      if (s) {
+        if (op.col === 'B') { if (!op.value) throw Error('要移出学生，请在星星榜里用「移出」；不能直接清空姓名。'); Q.add('PUT', `/api/ketang/classes/${c.id}/students/${encodeURIComponent(s.id)}`, { name: op.value.replace(/\s*【已移出】\s*$/, '') }, '改名'); s.name = op.value.replace(/\s*【已移出】\s*$/, ''); }
+        else if (op.col === 'C') { if (String(op.value) !== s.code) throw Error('第 ' + (op.row - 4) + ' 行：学号不能直接修改。请先移出该学生，再用新学号添加。'); }
+        else if (op.col === 'D') { const v = op.value.replace(/^【已移出】；?/, ''); Q.add('PUT', `/api/ketang/classes/${c.id}/students/${encodeURIComponent(s.id)}`, { note: v }, '学生备注'); s.note = v; }
+        else if (op.col === 'E') { Q.add('PUT', `/api/ketang/classes/${c.id}/students/${encodeURIComponent(s.id)}`, { joinDate: op.value || null }, '转入日期'); s.join_date = op.value || null; }
+      } else { const x = newRows.get(op.row) || {}; x[op.col] = op.value; newRows.set(op.row, x); }
+    }
+    const adds = [...newRows.values()].filter(x => x.B);
+    for (const x of adds) { if (!x.C) throw Error('新增学生请填写学号'); if (!x.E) throw Error('新增学生请填写转入日期；该日期之前不参加出勤率和参与分考核。'); }
+    for (const [key, { L, s, patch }] of recordPatches) {
+      const r = rec(c, L, s.id);
+      if (patch.status !== undefined) r.status = patch.status;
+      if (patch.stars !== undefined) r.stars = patch.stars;
+      if (patch.level !== undefined) r.level = patch.level;
+      if (patch.warned !== undefined) r.warned = patch.warned ? 1 : 0;
+      if (patch.warningNote !== undefined) r.warning_note = patch.warningNote;
+      if (patch.note !== undefined) r.note = patch.note;
+      if (patch.extra !== undefined) r.extra = JSON.stringify(patch.extra);
+      Q.add('PUT', `/api/ketang/classes/${c.id}/lessons/${L}/records/${encodeURIComponent(s.id)}`, { opId: uid(), ...patch }, `${c.name} 课堂记录`);
+      void key;
+    }
+    if (JSON.stringify(meta) !== JSON.stringify(settings.meta || {}) || settings.reportStudent !== (c.d.class.settings || {}).reportStudent || classPatch) {
+      settings.meta = meta; c.d.class.settings = settings;
+      if (classPatch && classPatch.school !== undefined) c.d.class.school = classPatch.school;
+      Q.add('PUT', `/api/ketang/classes/${c.id}`, { settings, ...(classPatch || {}) }, '班级信息');
+      if (classPatch && classPatch.name) { c.d.class.name = classPatch.name; c.name = classPatch.name; }
+    }
+    if (adds.length) {
+      await Q.flush();
+      const r = await api('POST', `/api/ketang/classes/${c.id}/students`, { students: adds.map(x => ({ code: String(x.C), name: x.B, joinDate: x.E, note: x.D || '' })) });
+      if (!r.ok) throw Error(r.data.error || '添加学生失败');
+      if (r.data.skipped.length) throw Error('有学生没加上：' + r.data.skipped.map(x => x.reason).join('、'));
+      await reloadClass(c);
+    }
+    c.rev = (c.rev || 0) + 1; saveModel();
+    return { ok: true, changed, revision: revision(c) };
+  }
+  function setScore(c, a, sid, item, value) {
+    c.d.scores = c.d.scores.filter(x => !(x.assessment === a && x.student === sid && x.item === item));
+    if (value !== null) c.d.scores.push({ assessment: a, student: sid, item, value, source: 'manual' });
+    Q.add('PUT', `/api/ketang/classes/${c.id}/scores`, { assessmentId: a, studentId: sid, item, value }, '测评分数');
+  }
+  function listenSpeak(c) {
+    const out = {};
+    for (let u = 0; u < 5; u++) {
+      const a = unitAid(c, u), book = {};
+      for (const s of c.d.students) { const l = scoreVal(c, a, s.id, 'listen'), sp = scoreVal(c, a, s.id, 'speak'); if (l != null || sp != null) book[s.code] = { listen: l, speak: sp }; }
+      if (Object.keys(book).length) out[String(u)] = book;
+    }
+    return out;
+  }
+  function saveListenSpeak(p) {
+    const c = byName(p.class); if (!c) throw Error('未知班级');
+    for (const e of (p.entries || [])) {
+      if (!Number.isInteger(e.unit) || e.unit < 0 || e.unit > 4) throw Error('听说分项格式错误');
+      const code = String(e.key || '').replace(/^name:/, ''), s = c.d.students.find(x => x.code === code || ('name:' + x.name) === e.key); if (!s) continue;
+      const a = unitAid(c, e.unit);
+      for (const part of ['listen', 'speak']) { const v = e[part]; if (v != null && !(Number.isInteger(v) && v >= 0 && v <= 10)) throw Error('听、说需要填写 0–10 的整数，未测评请留空'); }
+      setScore(c, a, s.id, 'listen', e.listen ?? null); setScore(c, a, s.id, 'speak', e.speak ?? null);
+      if (e.listen != null && e.speak != null) setScore(c, a, s.id, 'ls', e.listen + e.speak);
+    }
+    c.rev = (c.rev || 0) + 1; saveModel();
+    return listenSpeak(c);
+  }
+
+
+  // ─── 在线测试：测试草稿存线上（每份一个小文件），录音存在这台设备上，发布时上传到斑斓 ───
+  const AUDIO_TYPES = { '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.aac': 'audio/aac', '.wav': 'audio/wav', '.ogg': 'audio/ogg', '.webm': 'audio/webm' };
+  const TEST_ID = /^t\d{8,14}-[a-z0-9]{4,12}$/;
+  function idb(mode, fn) {
+    return new Promise((ok, bad) => {
+      const req = indexedDB.open('kt-audio', 1);
+      req.onupgradeneeded = () => req.result.createObjectStore('files');
+      req.onerror = () => bad(req.error);
+      req.onsuccess = () => { const st = req.result.transaction('files', mode).objectStore('files'), r = fn(st); r.onsuccess = () => ok(r.result); r.onerror = () => bad(r.error); };
+    });
+  }
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => { });
+  const testIndex = () => Array.isArray(M.docs.tests) ? M.docs.tests : [];
+  async function loadTest(id) {
+    if (!TEST_ID.test(String(id))) throw Error('测试编号无效');
+    if (M.docs['test:' + id]) return M.docs['test:' + id];
+    const r = await api('GET', '/api/ketang/docs?keys=' + encodeURIComponent('test:' + id));
+    const v = r.ok && r.data.docs['test:' + id] && r.data.docs['test:' + id].value;
+    if (!v) throw Error('找不到这份测试');
+    M.docs['test:' + id] = v; return v;
+  }
+  function saveTest(t) {
+    if (!t || !TEST_ID.test(String(t.id))) throw Error('测试编号无效');
+    if (typeof t.title !== 'string' || t.title.length > 200) throw Error('测试标题无效');
+    if (!Number.isInteger(t.unit) || t.unit < 0 || t.unit > 4) throw Error('请选择 Unit 1–4 或期末小测');
+    for (const k of ['content', 'read', 'write', 'listen', 'speak']) if (!t[k] || typeof t[k] !== 'object') throw Error('测试内容不完整');
+    t.updatedAt = new Date().toISOString().slice(0, 19);
+    if (JSON.stringify(t).length > 1700000) throw Error('这份测试太大（超过 1.7MB），请减少图片后再保存');
+    putDoc('test:' + t.id, t, '测试：' + t.title);
+    const list = testIndex().filter(x => x.id !== t.id);
+    list.push({ id: t.id, title: t.title || '', unit: t.unit || 0, updatedAt: t.updatedAt, published: t.published || {} });
+    list.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
+    putDoc('tests', list, '测试列表');
+    return { id: t.id, updatedAt: t.updatedAt };
+  }
+  async function deleteTest(p) {
+    const id = String(p.id || ''); if (!TEST_ID.test(id)) throw Error('测试编号无效');
+    delete M.docs['test:' + id]; saveModel();
+    Q.add('PUT', '/api/ketang/docs/' + encodeURIComponent('test:' + id), { value: null }, '删除测试');
+    putDoc('tests', testIndex().filter(x => x.id !== id), '测试列表');
+    try { const keys = await idb('readonly', st => st.getAllKeys()); for (const k of keys) if (String(k).startsWith(id + '/')) await idb('readwrite', st => st.delete(k)); } catch { }
+    return { deleted: id };
+  }
+  async function saveTestAudio(q, body) {
+    const id = q.get('id'), name = String(q.get('name') || '');
+    if (!TEST_ID.test(String(id))) throw Error('测试编号无效');
+    const ext = (name.match(/\.[^.]+$/) || [''])[0].toLowerCase();
+    if (!AUDIO_TYPES[ext]) throw Error('线上版请上传录音文件（mp3、m4a、aac、wav、ogg、webm）。视频请先转成 m4a 或 mp3。');
+    if (!name || name.includes('/') || name.startsWith('.') || name.length > 120) throw Error('录音文件名无效');
+    const blob = body instanceof Blob ? body : new Blob([body]);
+    if (!blob.size || blob.size > 15000000) throw Error('每个录音需在 15MB 以内');
+    await idb('readwrite', st => st.put(new Blob([blob], { type: AUDIO_TYPES[ext] }), id + '/' + name));
+    return { name, size: blob.size };
+  }
+  async function testAudio(loc) {
+    const blob = await idb('readonly', st => st.get(loc.searchParams.get('id') + '/' + loc.searchParams.get('name'))).catch(() => null);
+    return blob ? new Response(blob, { headers: { 'Content-Type': blob.type || 'audio/mpeg' } }) : new Response(JSON.stringify({ error: '找不到该录音（录音只保存在上传它的那台设备上）' }), { status: 404, headers: { 'Content-Type': 'application/json' } });
+  }
+  // 在线测试成绩写进单元测评（规则和 Mac 版一样：每项保留最高；老师改过的分不被覆盖）
+  function examScores(p) {
+    const c = byName(p.class); if (!c) throw Error('未知班级');
+    const unit = p.unit; if (!Number.isInteger(unit) || unit < 0 || unit > 4) throw Error('单元无效');
+    const rows = Array.isArray(p.rows) ? p.rows : []; if (rows.length > 60) throw Error('成绩格式错误');
+    const force = new Set(p.overwrite || []), a = unitAid(c, unit), maxima = { listen: 10, speak: 10, read: 15, write: 15 };
+    const autoAll = { ...(M.docs['auto:' + c.id] || {}) }, au = autoAll[unit] = { ...(autoAll[unit] || {}) };
+    let written = 0; const skipped = [];
+    const people = new Map(c.d.students.filter(s => !s.removed).map(s => [s.code, s]));
+    if (p.clear === true) {
+      for (const r of rows) {
+        const s = people.get(String(r.id)); if (!s) continue;
+        for (const it of ['ls', 'read', 'write', 'listen', 'speak']) if (scoreVal(c, a, s.id, it) != null) { setScore(c, a, s.id, it, null); if (['ls', 'read', 'write'].includes(it)) written++; }
+        delete au[s.code];
+      }
+    } else for (const r of rows) {
+      const s = people.get(String(r.id)); if (!s) continue;
+      let touched = false;
+      for (const f of ['listen', 'speak', 'read', 'write']) {
+        const v = r[f]; if (typeof v !== 'number' || !isFinite(v)) continue;
+        const nv = Math.max(0, Math.min(maxima[f], Math.ceil(Math.round(v * 10) / 10)));
+        let old = scoreVal(c, a, s.id, f);
+        if (old == null && (f === 'listen' || f === 'speak') && scoreVal(c, a, s.id, 'listen') == null && scoreVal(c, a, s.id, 'speak') == null && scoreVal(c, a, s.id, 'ls') != null) old = '听说合计 ' + scoreVal(c, a, s.id, 'ls');
+        if (!force.has(s.code + '|' + f)) {
+          const last = (au[s.code] || {})[f];
+          if (old != null && last === nv) continue;
+          au[s.code] = { ...(au[s.code] || {}), [f]: nv };
+          if (old != null) {
+            if (typeof old === 'string') { skipped.push({ id: s.code, name: s.name, field: f, old, new: nv }); continue; }
+            if (last == null && (f === 'write' || f === 'speak') && old !== nv) continue;
+            if (nv <= old) continue;
+          }
+        }
+        if (old === nv) continue;
+        written++; setScore(c, a, s.id, f, nv); if (f === 'listen' || f === 'speak') touched = true;
+      }
+      if (touched) { const l = scoreVal(c, a, s.id, 'listen'), sp = scoreVal(c, a, s.id, 'speak'); setScore(c, a, s.id, 'ls', l != null && sp != null ? l + sp : null); }
+    }
+    const topic = String(p.topic || '').trim().slice(0, 80);
+    if (topic && unit < 4) {
+      const x = c.d.assessments.find(v => v.id === aid(c, 'unit', unit)), tv = String((x && x.title) || '').replace(/\s/g, '');
+      if (['', '(Topic主题)', '（Topic主题）', 'Topic主题', 'Topic', '主题'].includes(tv) && x && x.title !== topic) { x.title = topic; Q.add('PUT', `/api/ketang/classes/${c.id}/assessments/${encodeURIComponent(x.id)}`, { title: topic }, '单元主题'); }
+    }
+    putDoc('auto:' + c.id, autoAll, '在线成绩来源');
+    c.rev = (c.rev || 0) + 1; saveModel();
+    return { ok: true, written, skipped };
+  }
+
+  // ─── 接住页面的请求 ───
+  const routes = {
+    'GET /api/session': () => ({ token: 'online' }),
+    'GET /api/health': () => ({ app: 'classroom-starboard', build: 'online', importVersion: 2, online: true }),
+    'GET /api/classes': () => ({ token: 'online', warnings: [], classes: M.classes.map(c => ({ name: c.name, students: students(c).map(({ number, name, id, row, joinDate }) => ({ number, name, id, row, joinDate })),
+      fixedGroups: M.docs['groups:' + c.id] || [], tiers: M.docs['tiers:' + c.id] || [], managerId: M.docs['manager:' + c.id] || '' })) }),
+    'GET /api/term': () => termState(),
+    'GET /api/lessons': q => { const c = byName(q.get('class')); if (!c) throw Error('未知班级'); const l = q.get('lesson'); return lessonRecord(c, l === null ? null : Number(l)); },
+    'POST /api/sync': b => sync(b),
+    'GET /api/leaderboard': q => { const c = byName(q.get('class')); if (!c) throw Error('未知班级'); return leaderboard(c); },
+    'GET /api/today': q => todayAttendance(q.get('date') || new Date().toISOString().slice(0, 10)),
+    'GET /api/absences': q => { const c = byName(q.get('class')); if (!c) throw Error('未知班级'); return absences(c); },
+    'POST /api/makeup': b => makeup(b),
+    'GET /api/progress': () => M.docs.progress || {},
+    'POST /api/progress': b => {
+      const all = { ...(M.docs.progress || {}) };
+      for (const e of (b.records || [])) {
+        if (!e || typeof e.className !== 'string' || !Number.isInteger(e.lesson)) throw Error('进度格式错误');
+        const k = JSON.stringify([e.className, e.date, e.lesson]); if ((all[k] || {}).updatedAt > (e.updatedAt || '')) continue; all[k] = e;
+      }
+      putDoc('progress', all, '课程进度'); return all;
+    },
+    'GET /api/exit-card': () => M.docs.exitcard || { active: null, history: [] },
+    'POST /api/exit-card': b => { const v = { active: b.active || null, history: (b.history || []).slice(0, 100) }; putDoc('exitcard', v, '外出卡'); return v; },
+    'GET /api/photos': () => Object.fromEntries(Object.entries(M.docs).filter(([k]) => k.startsWith('photo:')).map(([k, v]) => [k.slice(6), v])),
+    'POST /api/photo': b => {
+      const key = String(b.id || '').trim(); if (!key) throw Error('缺少学号');
+      const data = b.photo || '';
+      if (data && (!String(data).startsWith('data:image/jpeg;base64,') || data.length > 180000)) throw Error('照片格式或大小不正确');
+      if (data) putDoc('photo:' + key, data, '学生照片'); else { delete M.docs['photo:' + key]; saveModel(); Q.add('PUT', '/api/ketang/docs/' + encodeURIComponent('photo:' + key), { value: null }, '删除照片'); }
+      return { ok: true };
+    },
+    'POST /api/face': () => { throw Error('线上版不支持自动识别人脸，请手动拖动和缩放照片。'); },
+    'POST /api/phone-photo': () => { throw Error('线上版请直接在手机或平板上打开斑斓课堂，用「选择照片」拍照。'); },
+    'POST /api/manager': b => { const c = byName(b.class); if (!c) throw Error('未知班级'); putDoc('manager:' + c.id, String(b.id || ''), '小班长'); return { ok: true }; },
+    'POST /api/tiers': b => { const c = byName(b.class); if (!c) throw Error('未知班级'); if (!Array.isArray(b.tiers)) throw Error('分层无效'); putDoc('tiers:' + c.id, b.tiers, '课堂分层'); return { ok: true }; },
+    'POST /api/groups': b => { const c = byName(b.class); if (!c) throw Error('未知班级'); putDoc('groups:' + c.id, b.groups || [], '固定分组'); return { ok: true }; },
+    'POST /api/student': b => manageStudent(b),
+    'POST /api/create-class': b => createClass(b),
+    'GET /api/songs': () => ({ songs: [], folder: '' }),
+    'GET /api/banlan-link': () => ({ username: me ? me.username : '', token: token || '', classes: (M.docs.banlanlink || {}).classes || {} }),
+    'POST /api/banlan-link': b => { putDoc('banlanlink', { classes: b.classes || {} }, '斑斓班级码'); return { saved: true }; },
+    'GET /api/strokes': () => ({}),
+    'GET /api/workbook': q => { const c = byName(q.get('class')); if (!c) throw Error('未知班级'); if (q.get('term')) throw Error('线上版还没有存档学期'); return workbook(c); },
+    'POST /api/edit': b => editWorkbook(b),
+    'GET /api/listen-speak': q => { const c = byName(q.get('class')); if (!c) throw Error('未知班级'); return listenSpeak(c); },
+    'POST /api/listen-speak': b => saveListenSpeak(b),
+    'GET /api/tests': () => testIndex(),
+    'GET /api/test': q => loadTest(q.get('id')),
+    'POST /api/test': b => saveTest(b),
+    'POST /api/test-delete': b => deleteTest(b),
+    'POST /api/test-audio': (q, b) => saveTestAudio(q, b),
+    'POST /api/test-tts': () => { throw Error('线上版不能自动合成朗读录音。请用手机录好真人录音后上传（mp3、m4a 都可以）。'); },
+    'POST /api/pdf-text': () => { throw Error('线上版读不了扫描件或图片里的文字。请用文字版 PDF（从出题网站直接下载的那种），或改用 JSON。'); },
+    'POST /api/exam-scores': b => examScores(b),
+    'POST /api/open-url': b => { window.open(b.url, '_blank', 'noopener'); return { ok: true }; },
+  };
+  const later = [];
+  routes['POST /api/import-roster'] = () => { throw Error('线上版请把名单复制后粘贴进来（每行一个学生：姓名 + 学号）。'); };
+  routes['POST /api/new-term'] = () => { throw Error('「开始新学期」在线上版下一版提供。'); };
+  routes['GET /api/term-roster'] = () => { throw Error('线上版还没有存档学期。'); };
+  routes['POST /api/transfer'] = () => { throw Error('「一键换班」在线上版下一版提供。现在可以先在原班「移出」，再到新班添加。'); };
+
+  window.fetch = async function (url, opts = {}) {
+    const u = typeof url === 'string' ? url : url && url.url;
+    if (u && u.startsWith('/test-audio')) return testAudio(new URL(u, location.origin));
+    if (!u || !u.startsWith('/api/')) return rawFetch(url, opts);
+    const loc = new URL(u, location.origin), method = String(opts.method || 'GET').toUpperCase();
+    try {
+      await ready();
+      const h = routes[method + ' ' + loc.pathname];
+      if (!h) {
+        if (later.includes(loc.pathname)) return fail('这个功能正在搬到线上版，下一版就能用。');
+        return fail('没有这个功能：' + loc.pathname, 404);
+      }
+      let body = opts.body;
+      if (typeof body === 'string') { try { body = JSON.parse(body); } catch { body = null; } }
+      const result = method === 'GET' ? await h(loc.searchParams) : await h(body && typeof body === 'object' && !(body instanceof Blob) ? body : (loc.search ? loc.searchParams : {}), body);
+      return result instanceof Response ? result : json(result);
+    } catch (e) { return fail(e && e.message || String(e)); }
+  };
+  window.kt = { M, Q, ready, api, leaderboard: n => leaderboard(byName(n)) };  // 调试用
+})();
