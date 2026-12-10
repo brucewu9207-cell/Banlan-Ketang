@@ -362,12 +362,27 @@
     return { class: c.name, absences: items };
   }
 
+  const TERM_NAMES = ['Term 1', 'Term 2', 'Term 3'], TL = { 'Term 1': '第一学期', 'Term 2': '第二学期', 'Term 3': '第三学期' };
   function termState() {
-    const y = termYear(), saved = M.classes.reduce((n, c) => n + lessonRecord(c).lessons.length, 0);
-    const current = (M.boot && M.boot.term && M.boot.term.name) || 'Term 1';
-    const TL = { 'Term 1': '第一学期', 'Term 2': '第二学期', 'Term 3': '第三学期' };
-    return { year: `${y}-${y + 1}`, current, archives: [], label: `${y}-${y + 1} ${TL[current] || current}`, next: '', savedLessons: saved };
+    const t = (M.boot && M.boot.term) || {}, y = termYear();
+    const year = t.year || `${y}-${y + 1}`, current = t.name || 'Term 1', i = TERM_NAMES.indexOf(current);
+    const saved = M.classes.reduce((n, c) => n + lessonRecord(c).lessons.length, 0);
+    const archives = ((M.boot && M.boot.archives) || []).map(a => ({ id: a.id, year: a.year, term: a.term, label: `${a.year} ${TL[a.term] || a.term}`, files: Object.fromEntries(a.classes.map(c => [c.name, c.id])) }));
+    return { year, current, archives, label: `${year} ${TL[current] || current}`, next: i >= 0 && i < 2 ? TERM_NAMES[i + 1] : '', savedLessons: saved };
   }
+  // 存档学期（只读）：按需读取那个学期的班，页面带 &term=<学期 id> 来问
+  const archiveCache = new Map();
+  async function archivedClass(termId, name) {
+    const a = ((M.boot && M.boot.archives) || []).find(x => x.id === termId); if (!a) throw Error('找不到这个学期的存档。');
+    const k = a.classes.find(x => x.name === name); if (!k) throw Error(`该学期存档里没有 ${name} 班。`);
+    if (!archiveCache.has(k.id)) {
+      const r = await api('GET', '/api/ketang/classes/' + k.id);
+      if (!r.ok) throw Error(r.data.error || '读取存档失败');
+      archiveCache.set(k.id, { id: k.id, name, termName: a.term, archived: true, d: r.data });
+    }
+    return archiveCache.get(k.id);
+  }
+  const classFor = async q => { const term = q.get('term'); const c = term ? await archivedClass(term, q.get('class')) : byName(q.get('class')); if (!c) throw Error('未知班级'); return c; };
 
   async function manageStudent(p) {
     const c = byName(p.class); if (!c) throw Error('未知班级');
@@ -488,7 +503,7 @@
     const rows = bookRows(c), meta = (c.d.class.settings || {}).meta || {}, term = termState();
     const inputs = { [R]: {}, [C]: {}, [U]: {}, [P]: {}, [REP]: {} };
     for (const a of Object.keys(inputSpecs()[R])) inputs[R][a] = null;
-    Object.assign(inputs[R], { C1: c.d.class.school || null, G1: meta.G1 || (me && me.name) || null, E2: c.name, H2: meta.H2 || null, C2: meta.C2 || (M.boot && M.boot.term && M.boot.term.name) || 'Term 1' });
+    Object.assign(inputs[R], { C1: c.d.class.school || null, G1: meta.G1 || (me && me.name) || null, E2: c.name, H2: meta.H2 || null, C2: meta.C2 || c.termName || (M.boot && M.boot.term && M.boot.term.name) || 'Term 1' });
     for (const { s, row } of rows) Object.assign(inputs[R], { ['B' + row]: s.removed ? s.name + '【已移出】' : s.name, ['C' + row]: s.code, ['D' + row]: s.removed ? '【已移出】' + (s.note ? '；' + s.note : '') : (s.note || null), ['E' + row]: s.join_date || null });
     for (const a of Object.keys(inputSpecs()[C])) inputs[C][a] = null;
     for (const { s, row } of rows) for (let L = 0; L < LESSONS; L++) {
@@ -762,9 +777,9 @@
     'GET /api/classes': () => ({ token: 'online', warnings: [], classes: M.classes.map(c => ({ name: c.name, students: students(c).map(({ number, name, id, row, joinDate }) => ({ number, name, id, row, joinDate })),
       fixedGroups: M.docs['groups:' + c.id] || [], tiers: M.docs['tiers:' + c.id] || [], managerId: M.docs['manager:' + c.id] || '' })) }),
     'GET /api/term': () => termState(),
-    'GET /api/lessons': q => { const c = byName(q.get('class')); if (!c) throw Error('未知班级'); const l = q.get('lesson'); return lessonRecord(c, l === null ? null : Number(l)); },
+    'GET /api/lessons': async q => { const c = await classFor(q); const l = q.get('lesson'); return lessonRecord(c, l === null ? null : Number(l)); },
     'POST /api/sync': b => sync(b),
-    'GET /api/leaderboard': q => { const c = byName(q.get('class')); if (!c) throw Error('未知班级'); return leaderboard(c); },
+    'GET /api/leaderboard': async q => leaderboard(await classFor(q)),
     'GET /api/today': q => todayAttendance(q.get('date') || new Date().toISOString().slice(0, 10)),
     'GET /api/absences': q => { const c = byName(q.get('class')); if (!c) throw Error('未知班级'); return absences(c); },
     'POST /api/makeup': b => makeup(b),
@@ -798,9 +813,9 @@
     'GET /api/banlan-link': () => ({ username: me ? me.username : '', token: token || '', classes: (M.docs.banlanlink || {}).classes || {} }),
     'POST /api/banlan-link': b => { putDoc('banlanlink', { classes: b.classes || {} }, '斑斓班级码'); return { saved: true }; },
     'GET /api/strokes': () => ({}),
-    'GET /api/workbook': q => { const c = byName(q.get('class')); if (!c) throw Error('未知班级'); if (q.get('term')) throw Error('线上版还没有存档学期'); return workbook(c); },
+    'GET /api/workbook': async q => workbook(await classFor(q)),
     'POST /api/edit': b => editWorkbook(b),
-    'GET /api/listen-speak': q => { const c = byName(q.get('class')); if (!c) throw Error('未知班级'); return listenSpeak(c); },
+    'GET /api/listen-speak': async q => listenSpeak(await classFor(q)),
     'POST /api/listen-speak': b => saveListenSpeak(b),
     'GET /api/tests': () => testIndex(),
     'GET /api/test': q => loadTest(q.get('id')),
@@ -813,9 +828,105 @@
     'POST /api/open-url': b => { window.open(b.url, '_blank', 'noopener'); return { ok: true }; },
   };
   const later = [];
-  routes['POST /api/import-roster'] = () => { throw Error('线上版请把名单复制后粘贴进来（每行一个学生：姓名 + 学号）。'); };
-  routes['POST /api/new-term'] = () => { throw Error('「开始新学期」在线上版下一版提供。'); };
-  routes['GET /api/term-roster'] = () => { throw Error('线上版还没有存档学期。'); };
+  // ★ 从文件导入名单（在浏览器里读，不上传文件）：xlsx / docx / csv / tsv / txt；和 Mac 版一样给出候选列，有「学号」列时姓名和学号配对
+  const RHEAD = new Set(['姓名', '名字', '学生姓名', 'name', 'student name', 'full name', 'student full name', 'اسم الطالب', 'الاسم']);
+  const IDHEAD = /^(学号|学生号|id|student id|student no\.?|student number|esis( id| number)?|sis( id)?|رقم الطالب|الرقم)$/i;
+  const isHead = v => String(v).split(/[\n/|]/).some(p => RHEAD.has(p.trim().toLowerCase()));
+  const cleanName = v => { v = String(v).replace(/^\s*[\d٠-٩]+[.、)\-\s]*/, '').replace(/\s+[\d٠-٩]+\s*$/, '').trim(); return v && /\p{L}/u.test(v) && !RHEAD.has(v.toLowerCase()) ? v : ''; };
+  function rosterColumns(rows, label) {
+    const width = Math.min(Math.max(0, ...rows.map(r => r.length)), 100), out = [];
+    for (let col = 0; col < width; col++) {
+      const values = rows.map(r => String(r[col] ?? '').trim());
+      const h = values.slice(0, 30).findIndex(isHead), start = h >= 0 ? h + 1 : 0;
+      let idCol = -1;
+      if (h >= 0) idCol = rows[h].findIndex(v => IDHEAD.test(String(v ?? '').trim()));
+      const students = [];
+      for (let r = start; r < rows.length; r++) {
+        const name = cleanName(values[r]); if (!name) continue;
+        const id = idCol >= 0 ? String(rows[r][idCol] ?? '').trim().replace(/\.0$/, '') : '';
+        students.push({ name, id: /^[A-Za-z0-9٠-٩]{1,30}$/.test(id) ? id : '' });
+      }
+      if (!students.length) continue;
+      const paired = students.every(x => x.id);
+      out.push({ label: `${label} · 第${col + 1}列` + (h >= 0 ? '（姓名）' : ''), names: students.map(x => x.name), ...(paired ? { students } : {}),
+        score: (paired ? 1000000 : 0) + (h >= 0 ? 100000 : 0) + (/roster|名单/i.test(label) ? 10000 : 0) + students.length });
+    }
+    return out;
+  }
+  async function unzip(buf) {  // 只读 xlsx / docx 用到的几个文件
+    const v = new DataView(buf), u8 = new Uint8Array(buf), files = {};
+    let e = buf.byteLength - 22; while (e >= 0 && v.getUint32(e, true) !== 0x06054b50) e--;
+    if (e < 0) throw Error('文件已损坏或不是 xlsx / docx。');
+    let p = v.getUint32(e + 16, true); const n = v.getUint16(e + 10, true);
+    for (let i = 0; i < n; i++) {
+      const method = v.getUint16(p + 10, true), size = v.getUint32(p + 20, true), nl = v.getUint16(p + 28, true), xl = v.getUint16(p + 30, true), cl = v.getUint16(p + 32, true), off = v.getUint32(p + 42, true);
+      const name = new TextDecoder().decode(u8.subarray(p + 46, p + 46 + nl));
+      files[name] = { method, size, off }; p += 46 + nl + xl + cl;
+    }
+    const read = async name => {
+      const f = files[name]; if (!f) return null;
+      const start = f.off + 30 + v.getUint16(f.off + 26, true) + v.getUint16(f.off + 28, true), data = u8.slice(start, start + f.size);
+      if (f.method === 0) return new TextDecoder().decode(data);
+      const ds = new DecompressionStream('deflate-raw'), w = ds.writable.getWriter(); w.write(data); w.close();
+      const rd = ds.readable.getReader(), parts = []; let total = 0;
+      for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); total += value.length; if (total > 80000000) throw Error('文件解压后过大，请拆分后导入。'); }
+      const all = new Uint8Array(total); let o = 0; for (const x of parts) { all.set(x, o); o += x.length; }
+      return new TextDecoder().decode(all);
+    };
+    return { names: Object.keys(files), read };
+  }
+  const xmlDoc = t => new DOMParser().parseFromString(t, 'application/xml');
+  const byTag = (node, tag) => [...node.getElementsByTagNameNS('*', tag)];
+  async function parseRosterFile(file) {
+    const ext = (file.name.split('.').pop() || '').toLowerCase();
+    if (file.size > 20000000) throw Error('文件太大（上限 20MB）。');
+    let choices = [];
+    if (ext === 'xlsx') {
+      const z = await unzip(await file.arrayBuffer());
+      const ss = await z.read('xl/sharedStrings.xml'), strings = ss ? byTag(xmlDoc(ss), 'si').map(n => n.textContent) : [];
+      const wb = xmlDoc(await z.read('xl/workbook.xml')), rels = xmlDoc(await z.read('xl/_rels/workbook.xml.rels'));
+      const target = Object.fromEntries(byTag(rels, 'Relationship').map(r => [r.getAttribute('Id'), r.getAttribute('Target')]));
+      for (const sh of byTag(wb, 'sheet')) {
+        const t = target[sh.getAttribute('r:id') || sh.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id')] || '';
+        const xml = await z.read(t.startsWith('/') ? t.slice(1) : 'xl/' + t.replace(/^\.\//, '')); if (!xml) continue;
+        const rows = byTag(xmlDoc(xml), 'row').map(row => {
+          const vals = [];
+          for (const c of byTag(row, 'c')) {
+            const ref = (c.getAttribute('r') || 'A').match(/[A-Z]+/)[0]; let idx = 0; for (const ch of ref) idx = idx * 26 + ch.charCodeAt(0) - 64;
+            if (idx > 100) continue;
+            const type = c.getAttribute('t'), vnode = byTag(c, 'v')[0];
+            vals[idx - 1] = type === 's' ? strings[+(vnode && vnode.textContent)] || '' : type === 'inlineStr' ? (byTag(c, 'is')[0] || {}).textContent || '' : vnode ? vnode.textContent : '';
+          }
+          return Array.from(vals, x => x ?? '');
+        });
+        choices.push(...rosterColumns(rows, sh.getAttribute('name') || '工作表'));
+      }
+    } else if (ext === 'docx') {
+      const z = await unzip(await file.arrayBuffer()), doc = xmlDoc(await z.read('word/document.xml'));
+      byTag(doc, 'tbl').forEach((tb, i) => choices.push(...rosterColumns(byTag(tb, 'tr').map(tr => byTag(tr, 'tc').map(tc => tc.textContent)), `表格${i + 1}`)));
+      choices.push(...rosterColumns(byTag(doc, 'p').map(p => [p.textContent]), '文档文字'));
+    } else if (['csv', 'tsv', 'txt'].includes(ext)) {
+      const buf = await file.arrayBuffer();
+      let text; try { text = new TextDecoder('utf-8', { fatal: true }).decode(buf).replace(/^﻿/, ''); } catch { text = new TextDecoder('gb18030').decode(buf); }
+      const delim = text.includes('\t') ? '\t' : ext === 'csv' ? ',' : null;
+      const splitCsv = line => { const out = []; let cur = '', q = false; for (const ch of line) { if (ch === '"') q = !q; else if (ch === delim && !q) { out.push(cur); cur = ''; } else cur += ch; } out.push(cur); return out; };
+      choices = rosterColumns(text.split(/\r?\n/).map(l => delim ? splitCsv(l) : [l]), '文本');
+    } else throw Error('线上版支持 xlsx、Word（docx）、CSV 和文本文件；图片、PDF 和旧版 xls 请先另存为 xlsx，或直接粘贴名单。');
+    if (!choices.length) throw Error('没有识别到可用姓名，请换用别的文件或直接粘贴名单。');
+    choices.sort((a, b) => b.score - a.score);
+    return { choices: choices.slice(0, 100), warning: '请核对姓名、顺序以及标题行；识别结果不会自动保存。' };
+  }
+  routes['POST /api/import-roster'] = (_q, file) => { if (!(file instanceof Blob)) throw Error('没有收到文件'); return parseRosterFile(file); };
+  // ★ 开始新学期 / 撤销新学期（页面完成后会自动重新载入）
+  routes['POST /api/new-term'] = async b => {
+    await Q.flush();
+    if (Q.list.length) throw Error(`还有 ${Q.list.length} 条记录没上传，请等上传完成（或检查网络）再操作。`);
+    const r = b.action === 'undo' ? await api('POST', '/api/ketang/new-term/undo', {}) : await api('POST', '/api/ketang/new-term', { next: b.next });
+    if (!r.ok) throw Error(r.data.error || (r.offline ? '连不上服务器，开始新学期需要联网。' : '没有完成'));
+    LS.del('kt_model'); archiveCache.clear();
+    return { ok: true, ...r.data };
+  };
+  routes['GET /api/term-roster'] = async q => { const c = await classFor(q); return { students: students(c).map(({ number, name, id, row, joinDate }) => ({ number, name, id, row, joinDate })) }; };
   // ★ 一键换班（和 Mac 版一样：同年级、按第几次上课对应、原班标【已移出】、可撤销）
   routes['POST /api/transfer'] = async b => {
     await Q.flush();
