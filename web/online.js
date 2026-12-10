@@ -816,7 +816,30 @@
   routes['POST /api/import-roster'] = () => { throw Error('线上版请把名单复制后粘贴进来（每行一个学生：姓名 + 学号）。'); };
   routes['POST /api/new-term'] = () => { throw Error('「开始新学期」在线上版下一版提供。'); };
   routes['GET /api/term-roster'] = () => { throw Error('线上版还没有存档学期。'); };
-  routes['POST /api/transfer'] = () => { throw Error('「一键换班」在线上版下一版提供。现在可以先在原班「移出」，再到新班添加。'); };
+  // ★ 一键换班（和 Mac 版一样：同年级、按第几次上课对应、原班标【已移出】、可撤销）
+  routes['POST /api/transfer'] = async b => {
+    await Q.flush();
+    if (Q.list.length) throw Error(`还有 ${Q.list.length} 条记录没上传，请等上传完成（或检查网络）再换班。`);
+    const roster = c => students(c).map(({ number, name, id, row, joinDate }) => ({ number, name, id, row, joinDate }));
+    const reloadDocs = async c => {
+      const keys = ['tiers:' + c.id, 'groups:' + c.id, 'manager:' + c.id];
+      const r = await api('GET', '/api/ketang/docs?keys=' + encodeURIComponent(keys.join(',')));
+      if (r.ok) for (const k of keys) { if (r.data.docs[k]) M.docs[k] = r.data.docs[k].value; else delete M.docs[k]; }
+    };
+    const refresh = async (src, dst) => { await Promise.all([reloadClass(src), reloadClass(dst), reloadDocs(src)]); saveModel(); };
+    if (b.action === 'undo') {
+      const r = await api('POST', '/api/ketang/student-transfer/undo', { undo: b.undo });
+      if (!r.ok) throw Error(r.data.error || '撤销失败');
+      const src = M.classes.find(c => c.id === r.data.sourceId), dst = M.classes.find(c => c.id === r.data.targetId);
+      await refresh(src, dst);
+      return { ok: true, source: src.name, target: dst.name, students: roster(src), targetStudents: roster(dst) };
+    }
+    const src = byName(b.class), dst = byName(b.target); if (!src || !dst) throw Error('未知班级');
+    const r = await api('POST', '/api/ketang/student-transfer', { sourceId: src.id, targetId: dst.id, code: String(b.id || '') });
+    if (!r.ok) throw Error(r.data.error || (r.offline ? '连不上服务器，换班需要联网。' : '换班失败'));
+    await refresh(src, dst);
+    return { ...r.data, students: roster(src), targetStudents: roster(dst) };
+  };
 
   window.fetch = async function (url, opts = {}) {
     const u = typeof url === 'string' ? url : url && url.url;
