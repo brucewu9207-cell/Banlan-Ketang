@@ -997,12 +997,13 @@
     const owner = !!(M.boot && M.boot.teacher && M.boot.teacher.owner);
     ktModal('斑斓账号：' + (me && me.name || ''), (body, close) => {
       body.innerHTML = `<p style="margin:0 0 12px;color:#567">用户名：${esc(me && me.username)} · 线上数据：${M.classes.length} 个班${Q.list.length ? ` · <b style="color:#a52b20">还有 ${Q.list.length} 条没上传</b>` : ''}</p>
-        <button data-a="guide" style="${btnCss}">📖 使用说明</button><button data-a="feedback" style="${btnCss}">💬 反馈问题 / 建议</button>${owner ? `<button data-a="list" style="${btnCss}">📋 查看老师反馈</button>` : `<button data-a="mine" style="${btnCss}">📋 我提过的反馈</button>`}
+        <button data-a="guide" style="${btnCss}">📖 使用说明</button>${(NATIVE_EARLY || isStandalone()) ? '' : `<button data-a="install" style="${btnCss}">📲 装成 App</button>`}<button data-a="feedback" style="${btnCss}">💬 反馈问题 / 建议</button>${owner ? `<button data-a="list" style="${btnCss}">📋 查看老师反馈</button>` : `<button data-a="mine" style="${btnCss}">📋 我提过的反馈</button>`}
         <div style="border-top:1px solid #e3ebe4;margin-top:14px;padding-top:12px"><button data-a="out" style="${btnCss};color:#a52b20">退出登录</button>
         <small style="color:#789">退出后，这台设备上的页面数据会清除；已经上传的记录不受影响。</small></div>`;
       body.onclick = async e => {
         const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return;
         if (a === 'guide') { window.open('/guide.html', '_blank'); return; }
+        if (a === 'install') { close(); installApp(true); return; }
         if (a === 'feedback') return feedbackForm();
         if (a === 'list' || a === 'mine') return feedbackList();
         if (a === 'out') {
@@ -1062,6 +1063,40 @@
       draw();
     });
   }
+  // ─── 装成 App（PWA）：Chrome / Edge 一键安装；iPhone、iPad、Mac Safari 给步骤。Mac App 里、已经装好时不提醒 ───
+  const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  let installEvt = null;
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; });
+  window.addEventListener('appinstalled', () => { installEvt = null; LS.set('kt_installed', 1); });
+  function installSteps() {
+    const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+    const safari = /Safari/.test(ua) && !/Chrome|CriOS|Edg|Firefox|FxiOS/.test(ua);
+    if (ios && safari) return '在 Safari 里点下方的「分享」按钮（方框加向上箭头）→「添加到主屏幕」→「添加」。\n之后从桌面上的斑斓课堂图标打开，就像 App 一样全屏使用。';
+    if (ios) return '请先用 Safari 打开 banlan-ketang.vercel.app，再点「分享」→「添加到主屏幕」。';
+    if (safari) return '在 Safari 菜单栏点「文件」→「添加到程序坞」→「添加」。\n之后从程序坞里的斑斓课堂图标打开。';
+    if (/Android/.test(ua)) return '在浏览器右上角菜单（⋮）里点「安装应用」或「添加到主屏幕」。';
+    return '在 Chrome 或 Edge 地址栏右边点「安装」图标（电脑带向下箭头的图标），或在右上角菜单（⋮）→「投放、保存和分享」→「安装斑斓课堂」。';
+  }
+  async function installApp(fromMenu) {
+    if (isStandalone() || NATIVE_EARLY) { if (fromMenu) popup('已经是 App', '你现在用的就是 App 版。'); return; }
+    if (installEvt) {
+      const v = await popup('📲 把斑斓课堂装成 App', '装好后桌面上会有斑斓课堂的图标，点开就是全屏的课堂星星榜，不用再打开浏览器、输网址。\n数据和网页版完全一样，自动同步。', [['安装', 'go'], ['以后再说', null]]);
+      if (v !== 'go') { LS.set('kt_install_later', Date.now()); return; }
+      installEvt.prompt(); const r = await installEvt.userChoice.catch(() => null); installEvt = null;
+      if (r && r.outcome === 'accepted') LS.set('kt_installed', 1); else LS.set('kt_install_later', Date.now());
+      return;
+    }
+    const v = await popup('📲 把斑斓课堂装成 App', '装好后桌面上会有斑斓课堂的图标，点开就像 App 一样全屏使用。\n\n' + installSteps(), [['知道了', 'ok'], ['以后再说', null]]);
+    LS.set('kt_install_later', Date.now()); return v;
+  }
+  window.ktInstallApp = installApp;
+  // 登录后过一会儿提醒一次；点「以后再说」7 天内不再提醒
+  setTimeout(() => {
+    if (NATIVE_EARLY || isStandalone() || LS.get('kt_installed')) return;
+    const later = +LS.get('kt_install_later') || 0; if (Date.now() - later < 7 * 864e5) return;
+    ready().then(() => setTimeout(() => { if (!document.getElementById('kt-modal') && !isStandalone()) installApp(false); }, 6000)).catch(() => { });
+  }, 2000);
+
   // ─── 课堂歌曲（浏览器里）：老师选一次电脑上的「歌曲」文件夹，Chrome 记住；视频不上传 ───
   const SONG_EXT = /\.(mp4|m4v|webm|mov)$/i;
   let songFiles = null;  // 不能记住文件夹的浏览器（Safari）：这次选的文件
