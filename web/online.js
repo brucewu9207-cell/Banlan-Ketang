@@ -1225,11 +1225,51 @@
     return { ...r.data, students: roster(src), targetStudents: roster(dst) };
   };
 
+  // ─── 在 Mac App 里打开时：本机才能做的事交给 App（人脸、文字识别、名单导入、自动朗读、歌曲、笔顺、手机拍照、打开考试链接） ───
+  const NATIVE = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.local;
+  const NATIVE_ROUTES = new Set(['POST /api/face', 'POST /api/phone-photo', 'POST /api/pdf-text', 'POST /api/import-roster', 'GET /api/songs', 'GET /api/strokes', 'POST /api/open-url']);
+  const b64of = async blob => { const buf = new Uint8Array(await blob.arrayBuffer()); let s = ''; for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000)); return btoa(s); };
+  const bytesOf = b64 => { const bin = atob(b64 || ''), out = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i); return out; };
+  async function nativeCall(method, path, headers, body) {
+    const msg = { method, path, headers: {} };
+    for (const [k, v] of Object.entries(headers || {})) if (/^x-import-|^content-type$|^range$/i.test(k)) msg.headers[k] = String(v);
+    if (body instanceof Blob) msg.b64 = await b64of(body); else if (typeof body === 'string') msg.text = body; else if (body != null) msg.text = JSON.stringify(body);
+    const r = await NATIVE.postMessage(msg);
+    return { status: r.status, type: r.type || '', bytes: bytesOf(r.b64) };
+  }
+  const nativeResponse = r => new Response(r.bytes, { status: r.status, headers: { 'Content-Type': r.type || 'application/json' } });
+  const nativeJSON = r => { let d = {}; try { d = JSON.parse(new TextDecoder().decode(r.bytes)); } catch {} if (r.status >= 400) throw Error(d.error || '本机处理失败'); return d; };
+  if (NATIVE) {
+    window.ktNative = true;
+    // 自动朗读：Mac 系统语音生成录音（先存在本机），再取回来存进这份线上测试
+    routes['POST /api/test-tts'] = async b => {
+      const made = nativeJSON(await nativeCall('POST', '/api/test-tts', { 'Content-Type': 'application/json' }, b));
+      for (const it of made.saved || []) {
+        const a = await nativeCall('GET', '/test-audio?id=' + encodeURIComponent(b.id) + '&name=' + encodeURIComponent(it.name));
+        if (a.status >= 400) throw Error('取回「' + it.text + '」的录音失败');
+        await saveTestAudio(new URLSearchParams({ id: b.id, name: it.name }), new Blob([a.bytes], { type: 'audio/mp4' }));
+      }
+      return made;
+    };
+    // 歌曲：视频在本机「歌曲」文件夹，播放时从 App 取出来
+    const songCache = new Map();
+    window.ktSongSrc = async song => {
+      if (songCache.has(song.name)) return songCache.get(song.name);
+      const r = await nativeCall('GET', '/song?name=' + encodeURIComponent(song.name));
+      if (r.status >= 400) throw Error('找不到该视频');
+      const url = URL.createObjectURL(new Blob([r.bytes], { type: 'video/mp4' })); songCache.set(song.name, url); return url;
+    };
+  }
+
   window.fetch = async function (url, opts = {}) {
     const u = typeof url === 'string' ? url : url && url.url;
     if (u && u.startsWith('/test-audio')) return testAudio(new URL(u, location.origin));
     if (!u || !u.startsWith('/api/')) return rawFetch(url, opts);
     const loc = new URL(u, location.origin), method = String(opts.method || 'GET').toUpperCase();
+    if (NATIVE && NATIVE_ROUTES.has(method + ' ' + loc.pathname)) {
+      try { return nativeResponse(await nativeCall(method, loc.pathname + loc.search, opts.headers, opts.body)); }
+      catch (e) { return fail('本机处理失败：' + (e && e.message || e)); }
+    }
     try {
       await ready();
       const h = routes[method + ' ' + loc.pathname];

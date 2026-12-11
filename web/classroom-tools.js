@@ -279,9 +279,9 @@
     const player=document.createElement('video');player.className='ct-song-player';player.controls=true;player.autoplay=true;player.playsInline=true;player.preload='auto';
     playerPage.append(now,player);d.panel.append(playerPage);
     function showLibrary(){player.pause();player.removeAttribute('src');player.load();d.panel.classList.remove('ct-song-active');playerPage.hidden=true;library.hidden=false;d.panel.querySelector('h2').textContent=['🎵 歌曲','🎵 Songs','🎵 الأغاني'][langIndex()];}
-    function playSong(song){
+    async function playSong(song){
       library.hidden=true;playerPage.hidden=false;d.panel.classList.add('ct-song-active');now.textContent=song.title;d.panel.querySelector('h2').textContent=song.title;
-      player.src='/song?name='+encodeURIComponent(song.name);
+      try{player.src=window.ktSongSrc?await window.ktSongSrc(song):'/song?name='+encodeURIComponent(song.name);}catch(e){now.textContent=song.title+' — '+(e.message||e);return;}  // ★ 线上版：Mac App 里从本机取视频
       player.play().catch(()=>{});
     }
     const dismiss=()=>{player.pause();d.close();if(previousFocus?.isConnected)previousFocus.focus();};close.onclick=dismiss;
@@ -290,7 +290,7 @@
       const response=await fetch('/api/songs',{headers:{'X-Classroom-Token':window.classroomConnection.token}}),result=await response.json();
       if(!response.ok)throw Error(result.error||'Songs unavailable');status.remove();
       if(!result.songs.length){status.textContent=['“歌曲”文件夹还没有 MP4 视频。','No MP4 videos in the Songs folder yet.','لا توجد مقاطع MP4 في مجلد الأغاني بعد.'][langIndex()];library.prepend(status);return;}
-      result.songs.forEach(song=>{const card=button('',()=>playSong(song),list);card.className='ct-song-card';card.setAttribute('aria-label',song.title);const preview=document.createElement('video');preview.className='ct-song-preview';preview.muted=true;preview.playsInline=true;preview.preload='metadata';preview.src='/song?name='+encodeURIComponent(song.name)+'#t=1';preview.addEventListener('loadedmetadata',()=>{if(Number.isFinite(preview.duration)&&preview.duration>0)try{preview.currentTime=Math.min(1,preview.duration/3);}catch{}});const title=document.createElement('strong');title.textContent=song.title;card.append(preview,title);});
+      result.songs.forEach(song=>{const card=button('',()=>playSong(song),list);card.className='ct-song-card';card.setAttribute('aria-label',song.title);const preview=document.createElement('video');preview.className='ct-song-preview';preview.muted=true;preview.playsInline=true;preview.preload='metadata';if(window.ktSongSrc)window.ktSongSrc(song).then(u=>{preview.src=u+'#t=1';}).catch(()=>{});else preview.src='/song?name='+encodeURIComponent(song.name)+'#t=1';preview.addEventListener('loadedmetadata',()=>{if(Number.isFinite(preview.duration)&&preview.duration>0)try{preview.currentTime=Math.min(1,preview.duration/3);}catch{}});const title=document.createElement('strong');title.textContent=song.title;card.append(preview,title);});
     }catch(error){status.textContent=error.message;}
   }
   document.addEventListener('keydown',e=>{if(e.key==='Escape')exitEditing();});
