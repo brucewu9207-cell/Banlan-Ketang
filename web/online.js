@@ -1097,6 +1097,52 @@
     ready().then(() => setTimeout(() => { if (!document.getElementById('kt-modal') && !isStandalone()) installApp(false); }, 6000)).catch(() => { });
   }, 2000);
 
+  // ─── 取文字：文字版 PDF 直接读；扫描件和照片在浏览器里识别（Tesseract，第一次用时下载识别工具，文件不上传） ───
+  const IMG_EXT = /\.(png|jpe?g|webp|gif|bmp|heic|tiff?)$/i;
+  let tessP = null;
+  const tesseract = () => tessP || (tessP = new Promise((ok, bad) => { if (window.Tesseract) return ok(window.Tesseract); const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js'; sc.onload = () => ok(window.Tesseract); sc.onerror = () => { tessP = null; bad(Error('识别工具下载失败，请检查网络后再试')); }; document.head.append(sc); }));
+  async function ocrImages(sources, langs, onPage) {
+    const T = await tesseract(), worker = await T.createWorker(langs);
+    try { let all = ''; for (let i = 0; i < sources.length; i++) { onPage && onPage(i + 1, sources.length); const r = await worker.recognize(sources[i]); all += r.data.text + '\n'; } return all; }
+    finally { await worker.terminate(); }
+  }
+  async function pdfDoc(file) {
+    const lib = window.pdfjsLib; if (!lib) throw Error('PDF 组件没有加载，请刷新页面');
+    lib.GlobalWorkerOptions.workerSrc = 'pdf.worker.min.js';
+    return lib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+  }
+  async function fileText(file, name, langs) {
+    if (!(file instanceof Blob) || !file.size) throw Error('没有收到文件');
+    if (file.size > 30000000) throw Error('请选择 30MB 以内的文件。');
+    const toast = (t) => { let el = document.getElementById('kt-ocr-toast'); if (!el) { el = document.createElement('div'); el.id = 'kt-ocr-toast'; el.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:6000;background:#244d32;color:#fff;padding:10px 18px;border-radius:12px;font-size:15px;box-shadow:0 6px 24px #0003'; document.body.append(el); } el.textContent = t; };
+    const done = () => document.getElementById('kt-ocr-toast')?.remove();
+    try {
+      if (/\.pdf$/i.test(name) || file.type === 'application/pdf') {
+        const doc = await pdfDoc(file); if (doc.numPages > 60) throw Error('PDF 超过 60 页，请拆开再导入。');
+        let text = '';
+        for (let p = 1; p <= doc.numPages; p++) {  // 按行拼：同一行的字连起来，离得远的用 Tab 隔开（名单表格能分列）
+          const tc = await (await doc.getPage(p)).getTextContent(), lines = new Map();
+          for (const it of tc.items) { if (!it.str) continue; const y = Math.round(it.transform[5] / 3); (lines.get(y) || lines.set(y, []).get(y)).push(it); }
+          for (const y of [...lines.keys()].sort((a, b) => b - a)) {
+            const row = lines.get(y).sort((a, b) => a.transform[4] - b.transform[4]); let line = '', end = null;
+            for (const it of row) { const x = it.transform[4]; if (end !== null) line += x - end > 12 ? '\t' : (x - end > 1.5 ? ' ' : ''); line += it.str; end = x + (it.width || 0); }
+            text += line + '\n';
+          }
+        }
+        if (text.replace(/\s/g, '').length >= 20) return text;  // 文字版 PDF
+        const pages = [];  // 扫描件：每页画成图片再识别
+        for (let p = 1; p <= doc.numPages; p++) { const pg = await doc.getPage(p), vp = pg.getViewport({ scale: 2 }), c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height; await pg.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise; pages.push(c); }
+        return await ocrImages(pages, langs, (i, n) => toast(`正在识别扫描件 第 ${i}/${n} 页…（第一次要下载识别工具，稍等）`));
+      }
+      if (IMG_EXT.test(name) || /^image\//.test(file.type)) {
+        if (/heic$/i.test(name)) throw Error('HEIC 照片请先在手机上导出为 JPG，或直接截图后再导入。');
+        toast('正在识别照片里的文字…（第一次要下载识别工具，稍等）');
+        return await ocrImages([file], langs);
+      }
+      throw Error('请选择 PDF 或照片。');
+    } finally { done(); }
+  }
+
   // ─── 课堂歌曲（浏览器里）：老师选一次电脑上的「歌曲」文件夹，Chrome 记住；视频不上传 ───
   const SONG_EXT = /\.(mp4|m4v|webm|mov)$/i;
   let songFiles = null;  // 不能记住文件夹的浏览器（Safari）：这次选的文件
@@ -1370,7 +1416,7 @@
     'POST /api/test-delete': b => deleteTest(b),
     'POST /api/test-audio': (q, b) => saveTestAudio(q, b),
     'POST /api/test-tts': () => { throw Error('线上版不能自动合成朗读录音。请用手机录好真人录音后上传（mp3、m4a 都可以）。'); },
-    'POST /api/pdf-text': () => { throw Error('线上版读不了扫描件或图片里的文字。请用文字版 PDF（从出题网站直接下载的那种），或改用 JSON。'); },
+    'POST /api/pdf-text': async (q, file) => ({ text: await fileText(file, (file && file.name) || 'x.' + ((q && q.get && q.get('ext')) || 'pdf'), ['chi_sim', 'eng']) }),
     'POST /api/exam-scores': b => examScores(b),
     'POST /api/open-url': b => { window.open(b.url, '_blank', 'noopener'); return { ok: true }; },
   };
@@ -1458,7 +1504,11 @@
       const delim = text.includes('\t') ? '\t' : ext === 'csv' ? ',' : null;
       const splitCsv = line => { const out = []; let cur = '', q = false; for (const ch of line) { if (ch === '"') q = !q; else if (ch === delim && !q) { out.push(cur); cur = ''; } else cur += ch; } out.push(cur); return out; };
       choices = rosterColumns(text.split(/\r?\n/).map(l => delim ? splitCsv(l) : [l]), '文本');
-    } else throw Error('线上版支持 xlsx、Word（docx）、CSV 和文本文件；图片、PDF 和旧版 xls 请先另存为 xlsx，或直接粘贴名单。');
+    } else if (ext === 'pdf' || IMG_EXT.test('.' + ext)) {  // ★ PDF、照片、扫描件：先取文字（扫描件在浏览器里识别），再按文本找姓名
+      const text = await fileText(file, file.name, ['eng', 'ara']);
+      const rows = text.split(/\r?\n/).map(l => l.split('\t'));
+      choices = rosterColumns(rows, ext === 'pdf' ? 'PDF' : '照片');
+    } else throw Error('线上版支持 xlsx、Word（docx）、CSV、文本、PDF 和照片；旧版 xls 请先另存为 xlsx，或直接粘贴名单。');
     if (!choices.length) throw Error('没有识别到可用姓名，请换用别的文件或直接粘贴名单。');
     choices.sort((a, b) => b.score - a.score);
     return { choices: choices.slice(0, 100), warning: '请核对姓名、顺序以及标题行；识别结果不会自动保存。' };
