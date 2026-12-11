@@ -180,9 +180,11 @@
   function addAccountButton() {
     const add = () => {
       if (document.getElementById('kt-account')) return;
-      const b = document.createElement('button'); b.id = 'kt-account'; b.textContent = '👤 ' + (me && me.name || '');
-      b.title = '斑斓账号';
-      b.style.cssText = 'position:fixed;right:305px;bottom:4px;z-index:20;font-size:12px;padding:3px 10px;border-radius:99px;border:1px solid #c9d8cc;background:#fff;color:#285637;cursor:pointer';
+      const sel = document.getElementById('classSel');  // ★ 放在顶部一排、班级选择的左边：一个小的头像按钮
+      if (!sel) return setTimeout(add, 300);
+      const b = document.createElement('button'); b.id = 'kt-account'; b.type = 'button'; b.textContent = '👤';
+      b.title = '斑斓账号：' + (me && me.name || ''); b.setAttribute('aria-label', b.title);
+      b.style.cssText = 'flex:0 0 auto;width:38px;min-width:38px;height:38px;padding:0;margin:0 6px 0 0;border-radius:50%;border:1px solid #c9d8cc;background:#fff;font-size:18px;line-height:1;cursor:pointer';
       b.onclick = async () => {
         const v = await popup('斑斓账号：' + (me && me.name || ''), `用户名：${me && me.username}\n线上数据：${M.classes.length} 个班\n\n退出后，这台设备上的页面数据会清除；已经上传的记录不受影响。`, [['退出登录', 'out'], ['关闭', null]]);
         if (v !== 'out') return;
@@ -190,7 +192,7 @@
         Object.keys(localStorage).filter(k => /^(starboard\.|classroom\.|records-|cls\.|kt_)/.test(k)).forEach(k => LS.del(k));
         location.reload();
       };
-      document.body.append(b);
+      sel.before(b);
     };
     if (document.body) add(); else addEventListener('DOMContentLoaded', add, { once: true });
   }
