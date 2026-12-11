@@ -421,7 +421,8 @@
     const list = Array.isArray(p.students) ? p.students : [];
     if (!list.length || list.length > 80) throw Error('请导入 1 至 80 名学生。');
     const own = (M.boot.schemes || []).filter(s => s.mine).sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)))[0];
-    const r = await api('POST', '/api/ketang/classes', { name, schemeId: own ? own.id : 'standard' });
+    const picked = document.getElementById('kt-new-scheme-sel')?.value;
+    const r = await api('POST', '/api/ketang/classes', { name, schemeId: picked || (own ? own.id : 'standard') });
     if (!r.ok) throw Error(r.data.error || '建班失败');
     let n = 1; const used = new Set();
     const studs = list.map((s, i) => { let code = String(s.id || '').trim(); if (!code) { while (used.has('LOCAL' + String(n).padStart(6, '0'))) n++; code = 'LOCAL' + String(n++).padStart(6, '0'); } used.add(code); return { code, name: String(s.name).trim(), number: i + 1 }; });
@@ -510,7 +511,7 @@
     const inputs = { [R]: {}, [C]: {}, [U]: {}, [P]: {}, [REP]: {} };
     for (const a of Object.keys(inputSpecs()[R])) inputs[R][a] = null;
     Object.assign(inputs[R], { C1: c.d.class.school || null, G1: meta.G1 || (me && me.name) || null, E2: c.name, H2: meta.H2 || null, C2: meta.C2 || c.termName || (M.boot && M.boot.term && M.boot.term.name) || 'Term 1' });
-    for (const { s, row } of rows) Object.assign(inputs[R], { ['B' + row]: s.removed ? s.name + '【已移出】' : s.name, ['C' + row]: s.code, ['D' + row]: s.removed ? '【已移出】' + (s.note ? '；' + s.note : '') : (s.note || null), ['E' + row]: s.join_date || null });
+    for (const { s, row } of rows) Object.assign(inputs[R], { ['B' + row]: s.removed ? s.name + '【已移出】' : s.name, ['C' + row]: s.code, ['D' + row]: s.removed && !String(s.note || '').startsWith('【已移出】') ? '【已移出】' + (s.note ? '；' + s.note : '') : (s.note || null), ['E' + row]: s.join_date || null });
     for (const a of Object.keys(inputSpecs()[C])) inputs[C][a] = null;
     for (const { s, row } of rows) for (let L = 0; L < LESSONS; L++) {
       const r = c.d.records.find(x => x.lesson === L && x.student === s.id); if (!r) continue;
@@ -928,6 +929,29 @@
     }
     draw(); document.body.append(shell);
   }
+
+  // ★ 新建班级：先选评分方案（放在班级名称下面）；粘贴的名单也走线上建班
+  setInterval(() => {
+    const nameInput = document.getElementById('clsName'), del = document.getElementById('delCls');
+    if (!nameInput || !M.boot) return;
+    let w = document.getElementById('kt-new-scheme');
+    if (!w) {
+      w = document.createElement('div'); w.id = 'kt-new-scheme'; w.style.cssText = 'margin:14px 0 4px';
+      w.innerHTML = '<label for="kt-new-scheme-sel">评分方案（建班后也能在「总表 → 评分方案…」里更换）</label><select id="kt-new-scheme-sel" style="width:100%;height:44px;font-size:16px;border-radius:10px;border:1px solid #b7c8ba;padding:0 10px;margin-top:6px;background:#fff"></select>';
+      nameInput.after(w);
+    }
+    w.style.display = del && del.style.display === 'none' ? '' : 'none';
+    const sel = w.querySelector('select'), list = (M.boot.schemes || []), sig = list.map(x => x.id + x.updated_at).join();
+    if (sel.dataset.sig !== sig) {
+      const own = list.filter(x => x.mine).sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)))[0], keep = sel.value || (own ? own.id : 'standard');
+      sel.innerHTML = list.map(x => `<option value="${esc(x.id)}">${esc(schemeLabel(x))}</option>`).join(''); sel.value = list.some(x => x.id === keep) ? keep : 'standard'; sel.dataset.sig = sig;
+    }
+  }, 700);
+  document.addEventListener('click', e => {
+    if (!e.target.closest || !e.target.closest('#save')) return;
+    const del = document.getElementById('delCls'); if (!del || del.style.display !== 'none' || window.importedRoster) return;
+    try { const names = parseNames(document.getElementById('names').value).names; if (names.length) window.importedRoster = names.map(name => ({ name, id: '' })); } catch {}
+  }, true);
   // 「评分方案」按钮放在总表顶部（「新学期…」旁边）
   setInterval(() => {
     const anchor = document.getElementById('recordsNewTerm');
