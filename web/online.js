@@ -710,6 +710,7 @@
     Q.add('PUT', '/api/ketang/docs/' + encodeURIComponent('test:' + id), { value: null }, '删除测试');
     putDoc('tests', testIndex().filter(x => x.id !== id), '测试列表');
     try { const keys = await idb('readonly', st => st.getAllKeys()); for (const k of keys) if (String(k).startsWith(id + '/')) await idb('readwrite', st => st.delete(k)); } catch { }
+    try { await rawFetch(API + '/api/ketang/test-audio?id=' + encodeURIComponent(id), { method: 'DELETE', headers: { Authorization: 'Bearer ' + token } }); } catch { }
     return { deleted: id };
   }
   async function saveTestAudio(q, body) {
@@ -720,12 +721,60 @@
     if (!name || name.includes('/') || name.startsWith('.') || name.length > 120) throw Error('录音文件名无效');
     const blob = body instanceof Blob ? body : new Blob([body]);
     if (!blob.size || blob.size > 15000000) throw Error('每个录音需在 15MB 以内');
-    await idb('readwrite', st => st.put(new Blob([blob], { type: AUDIO_TYPES[ext] }), id + '/' + name));
-    return { name, size: blob.size };
+    const file = new Blob([blob], { type: AUDIO_TYPES[ext] });
+    await idb('readwrite', st => st.put(file, id + '/' + name));
+    const up = await uploadAudio(id + '/' + name, file);  // ★ 同时存到后台：换设备也能播放、发布
+    return { name, size: blob.size, uploaded: up };
   }
+  // ─── 测试录音：本机一份（IndexedDB）+ 后台一份；本机没有就从后台取 ───
+  const AUDIO_UP = 'kt_audio_up';
+  const audioUp = () => new Set(LS.get(AUDIO_UP) || []);
+  const markUp = key => { const s = audioUp(); s.add(key); LS.set(AUDIO_UP, [...s].slice(-2000)); };
+  const audioURL = key => { const i = key.indexOf('/'); return API + '/api/ketang/test-audio?id=' + encodeURIComponent(key.slice(0, i)) + '&name=' + encodeURIComponent(key.slice(i + 1)); };
+  async function uploadAudio(key, blob) {
+    try {
+      const r = await rawFetch(audioURL(key), { method: 'PUT', headers: { 'Content-Type': blob.type || 'audio/mpeg', Authorization: 'Bearer ' + token }, body: blob });
+      if (r.ok) { markUp(key); return true; }
+    } catch { }
+    return false;  // 没传上去：留在本机，下次打开页面再补传
+  }
+  async function fetchAudio(key) {
+    try {
+      const r = await rawFetch(audioURL(key), { headers: { Authorization: 'Bearer ' + token } });
+      if (!r.ok) return null;
+      const blob = await r.blob();
+      try { await idb('readwrite', st => st.put(blob, key)); markUp(key); } catch { }
+      return blob;
+    } catch { return null; }
+  }
+  // 打开页面时：把只在本机的录音补传到后台；把登录口令交给 sw.js，让 <audio> 播放时也能从后台取
+  async function syncAudio() {
+    if (!token) return;
+    try { await idb('readwrite', st => st.put(token, '__token')); } catch { }
+    let keys = []; try { keys = (await idb('readonly', st => st.getAllKeys())).map(String).filter(k => TEST_ID.test(k.split('/')[0]) && k.includes('/')); } catch { return; }
+    const done = audioUp(), todo = keys.filter(k => !done.has(k)); if (!todo.length) return;
+    const onServer = new Map();
+    for (const key of todo) {
+      const id = key.split('/')[0];
+      if (!onServer.has(id)) { try { const r = await rawFetch(API + '/api/ketang/test-audio?id=' + encodeURIComponent(id), { headers: { Authorization: 'Bearer ' + token } }); onServer.set(id, new Set(r.ok ? (await r.json()).names : [])); } catch { return; } }
+      if (onServer.get(id).has(key.slice(id.length + 1))) { markUp(key); continue; }
+      const blob = await idb('readonly', st => st.get(key)).catch(() => null);
+      if (blob) await uploadAudio(key, blob);
+    }
+  }
+  setTimeout(() => { ready().then(syncAudio).catch(() => { }); }, 4000);
+  // 没有 sw.js 接管时（Mac App 里、第一次打开）：<audio src="/test-audio?..."> 由页面自己取来再播放
+  const fixAudio = el => {
+    const src = el.getAttribute('src'); if (!src || !src.startsWith('/test-audio') || (navigator.serviceWorker && navigator.serviceWorker.controller)) return;
+    el.removeAttribute('src');
+    testAudio(new URL(src, location.origin)).then(r => r.ok ? r.blob() : null).then(b => { if (b) el.src = URL.createObjectURL(b); }).catch(() => { });
+  };
+  new MutationObserver(ms => { for (const m of ms) { if (m.type === 'attributes') { if (m.target.tagName === 'AUDIO') fixAudio(m.target); continue; } for (const n of m.addedNodes) if (n.nodeType === 1) (n.tagName === 'AUDIO' ? [n] : n.querySelectorAll('audio')).forEach(fixAudio); } })
+    .observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['src'] });
   async function testAudio(loc) {
-    const blob = await idb('readonly', st => st.get(loc.searchParams.get('id') + '/' + loc.searchParams.get('name'))).catch(() => null);
-    return blob ? new Response(blob, { headers: { 'Content-Type': blob.type || 'audio/mpeg' } }) : new Response(JSON.stringify({ error: '找不到该录音（录音只保存在上传它的那台设备上）' }), { status: 404, headers: { 'Content-Type': 'application/json' } });
+    const key = loc.searchParams.get('id') + '/' + loc.searchParams.get('name');
+    const blob = await idb('readonly', st => st.get(key)).catch(() => null) || await fetchAudio(key);
+    return blob ? new Response(blob, { headers: { 'Content-Type': blob.type || 'audio/mpeg' } }) : new Response(JSON.stringify({ error: '找不到该录音，请在听力部分重新上传。' }), { status: 404, headers: { 'Content-Type': 'application/json' } });
   }
   // 在线测试成绩写进单元测评（规则和 Mac 版一样：每项保留最高；老师改过的分不被覆盖）
   function examScores(p) {
@@ -959,6 +1008,7 @@
           close();
           if (Q.list.length && (await popup('还有记录没上传', `还有 ${Q.list.length} 条记录没上传，退出会丢失。确定退出吗？`, [['仍然退出', 'out'], ['取消', null]])) !== 'out') return;
           Object.keys(localStorage).filter(k => /^(starboard\.|classroom\.|records-|cls\.|kt_)/.test(k)).forEach(k => LS.del(k));
+          try { await idb('readwrite', st => st.delete('__token')); } catch { }
           location.reload();
         }
       };
