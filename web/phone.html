@@ -23,6 +23,7 @@
   <p>拍好后照片会自动出现在电脑上。<br>可以连续拍多张，每拍一张就在电脑上换下一个学生。</p>
   <button class="take" id="take">拍照</button>
   <button class="pick" id="pick">从相册选择</button>
+  <div id="live" hidden><video id="video" playsinline autoplay muted style="width:100%;border-radius:14px;background:#111;margin-top:14px"></video><button class="take" id="shutter">📸 拍下</button></div>
   <input type="file" id="cam" accept="image/*" capture="environment">
   <input type="file" id="lib" accept="image/*">
   <div id="msg"></div>
@@ -34,7 +35,22 @@
   const session = new URLSearchParams(location.search).get('s') || '';
   const $ = id => document.getElementById(id), msg = (t, ok) => { $('msg').textContent = t; $('msg').className = ok === undefined ? '' : ok ? 'ok' : 'bad'; };
   if (!/^[A-Za-z0-9_-]{24,40}$/.test(session)) { msg('链接不完整，请在电脑上重新点「手机拍照」，再扫二维码。', false); $('take').disabled = $('pick').disabled = true; return; }
-  $('take').onclick = () => $('cam').click();
+  // 电脑上：直接打开摄像头（手机上用系统相机）
+  const desktop = !matchMedia('(pointer: coarse)').matches && navigator.mediaDevices && navigator.mediaDevices.getUserMedia;
+  let stream = null;
+  $('take').onclick = async () => {
+    if (!desktop) return $('cam').click();
+    try {
+      if (!stream) { stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1600 } }, audio: false }); $('video').srcObject = stream; }
+      $('live').hidden = false; $('take').hidden = true;
+    } catch { msg('打不开电脑摄像头，改用「从相册选择」。', false); }
+  };
+  $('shutter').onclick = () => {
+    const v = $('video'); if (!v.videoWidth) return;
+    const c = document.createElement('canvas'), k = Math.min(1, 1600 / Math.max(v.videoWidth, v.videoHeight));
+    c.width = Math.round(v.videoWidth * k); c.height = Math.round(v.videoHeight * k); c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+    upload(c.toDataURL('image/jpeg', 0.85));
+  };
   $('pick').onclick = () => $('lib').click();
   // 先在手机上缩小（最长边 1600 像素），上传快、不占流量
   async function shrink(file) {
@@ -51,9 +67,11 @@
   }
   async function send(file) {
     if (!file) return;
+    try { upload(await shrink(file)); } catch (e) { msg(e.message || '读不了这张照片', false); }
+  }
+  async function upload(photo) {
     msg('正在上传…');
     try {
-      const photo = await shrink(file);
       $('preview').src = photo; $('preview').hidden = false;
       const r = await fetch(API + '/api/ketang/phone/upload', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ session, photo }) });
       const d = await r.json().catch(() => ({}));

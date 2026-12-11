@@ -1061,6 +1061,90 @@
       draw();
     });
   }
+  // ─── 全班扫码自拍：一个二维码，学生点自己名字 + 斑斓密码 + 自拍 → 老师在这里过目后保存 ───
+  function shrinkPhoto(data, size = 320) {
+    return new Promise((ok, bad) => { const i = new Image(); i.onload = () => { const c = document.createElement('canvas'); c.width = c.height = size; c.getContext('2d').drawImage(i, 0, 0, size, size); ok(c.toDataURL('image/jpeg', 0.85)); }; i.onerror = () => bad(Error('照片读不了')); i.src = data; });
+  }
+  async function classPhotoPanel() {
+    const sel = document.getElementById('classSel'), cname = sel && sel.selectedIndex >= 0 ? sel.options[sel.selectedIndex].text.trim() : '';
+    const c = byName(cname); if (!c) { popup('全班自拍', '请先在左上角选好班级。'); return; }
+    let sess = LS.get('kt_cphoto'); if (sess && sess.classId !== c.id) sess = null;
+    if (!sess) {
+      const r = await api('POST', '/api/ketang/class-photo/start', { classId: c.id });
+      if (!r.ok) { popup('全班自拍', r.offline ? '全班自拍需要联网。' : (r.data.error || '没有打开')); return; }
+      sess = { s: r.data.session, classId: c.id }; LS.set('kt_cphoto', sess);
+    }
+    const url = location.origin + '/cphoto.html?s=' + sess.s;
+    ktModal('📸 全班扫码自拍 · ' + c.name, (body, close) => {
+      let timer = null, alive = true, busy = false;
+      const qr = (() => { try { const q = qrcode(0, 'M'); q.addData(url); q.make(); return q.createSvgTag(6, 12); } catch { return ''; } })();
+      body.innerHTML = `<div style="display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap">
+          <div data-qr style="width:230px;cursor:zoom-in" title="点一下放大，方便投屏">${qr}</div>
+          <div style="flex:1;min-width:240px"><p style="margin:0 0 6px">学生用手机或电脑扫码 → 点自己的名字 → 输<b>斑斓密码</b> → 自拍。照片先到这里，你确认后才放到卡片上。</p>
+            <p style="margin:0 0 6px;color:#567;font-size:13px">一个名字拍过就锁住；一台设备只能拍一个名字。「不是他」= 名字重开、冒名那台设备不能再拍；「重拍」= 让他再拍一次。</p>
+            <input readonly value="${esc(url)}" style="width:100%;font-size:12px;padding:6px;border:1px solid #ccd;border-radius:8px" onclick="this.select()">
+            <p data-stat style="font-weight:700;margin:8px 0 4px"></p>
+            <button data-all style="${goCss}">全部保存</button><button data-stop style="${btnCss};color:#a52b20">结束拍照</button></div></div>
+        <div data-grid style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:14px"></div>
+        <div data-rest style="margin-top:10px;font-size:14px;color:#567"></div>`;
+      body.querySelector('[data-qr] svg')?.setAttribute('style', 'width:100%;height:auto');
+      body.querySelector('[data-qr]').onclick = () => { const w = document.createElement('div'); w.style.cssText = 'position:fixed;inset:0;z-index:4000;background:#fff;display:flex;align-items:center;justify-content:center;cursor:zoom-out'; w.innerHTML = qr; const sv = w.querySelector('svg'); if (sv) sv.setAttribute('style', 'height:86vh;width:auto'); w.onclick = () => w.remove(); document.body.append(w); };
+      let items = [];
+      const decide = async (idx, action) => { const r = await api('POST', '/api/ketang/class-photo/decide', { session: sess.s, idx, action }); if (!r.ok) throw Error(r.data.error || '没有完成'); };
+      async function save(it) {
+        const photo = await shrinkPhoto(it.photo);
+        await routes['POST /api/photo']({ id: it.id, photo });
+        await decide(it.idx, 'save');
+      }
+      async function draw() {
+        const r = await api('GET', '/api/ketang/class-photo/list?s=' + encodeURIComponent(sess.s));
+        if (!alive) return;
+        if (r.ok && r.data.expired) { LS.del('kt_cphoto'); body.querySelector('[data-stat]').textContent = '这次拍照已经结束（超过 40 分钟或已关闭）。关掉窗口后可以重新开始。'; clearInterval(timer); return; }
+        if (!r.ok) return;
+        items = r.data.items;
+        const pend = items.filter(x => x.status === 'pending'), saved = items.filter(x => x.status === 'saved');
+        body.querySelector('[data-stat]').textContent = `已交 ${items.length} / ${r.data.total} 人 · 待确认 ${pend.length} · 已保存 ${saved.length} · 还剩 ${Math.max(0, Math.round(r.data.expiresIn / 60))} 分钟`;
+        body.querySelector('[data-all]').disabled = !pend.length;
+        const grid = body.querySelector('[data-grid]');
+        grid.innerHTML = pend.map(x => `<div style="border:1px solid #c9d8cd;border-radius:12px;padding:8px;text-align:center;background:#fbfdfb">
+            <img src="${x.photo}" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:50%">
+            <div style="font-weight:700;font-size:14px;margin:4px 0">${esc(x.name)}</div>
+            <button data-a="save" data-i="${x.idx}" style="${btnCss};padding:3px 8px;font-size:13px;margin:2px">保存</button><button data-a="retake" data-i="${x.idx}" style="${btnCss};padding:3px 8px;font-size:13px;margin:2px">重拍</button><button data-a="impostor" data-i="${x.idx}" style="${btnCss};padding:3px 8px;font-size:13px;margin:2px;color:#a52b20">不是他</button></div>`).join('');
+        body.querySelector('[data-rest]').innerHTML = (saved.length ? '✅ 已保存：' + saved.map(x => esc(x.name)).join('、') : '') +
+          (r.data.locked.length ? '<br>🔒 密码输错 5 次被锁：' + r.data.locked.map(x => `${esc(x.name)} <button data-a="unlock" data-i="${x.idx}" style="${btnCss};padding:2px 8px;font-size:12px">解锁</button>`).join(' ') : '');
+      }
+      body.onclick = async e => {
+        const b = e.target.closest('[data-a]'); if (!b || busy) return;
+        busy = true; b.disabled = true;
+        try { const idx = +b.dataset.i, a = b.dataset.a; if (a === 'save') await save(items.find(x => x.idx === idx)); else await decide(idx, a); }
+        catch (err) { popup('没有完成', err.message || String(err)); }
+        busy = false; await draw(); window.ktReloadPhotos && window.ktReloadPhotos();
+      };
+      body.querySelector('[data-all]').onclick = async () => {
+        if (busy) return; busy = true; const bt = body.querySelector('[data-all]'); bt.disabled = true;
+        let n = 0; for (const it of items.filter(x => x.status === 'pending')) { try { await save(it); n++; bt.textContent = `正在保存 ${n}…`; } catch { } }
+        bt.textContent = '全部保存'; busy = false; await draw(); window.ktReloadPhotos && window.ktReloadPhotos();
+      };
+      body.querySelector('[data-stop]').onclick = async () => {
+        const pend = items.filter(x => x.status === 'pending').length;
+        if (pend && (await popup('结束拍照', `还有 ${pend} 张照片没保存，结束后会丢掉。确定结束吗？`, [['结束', 'y'], ['取消', null]])) !== 'y') return;
+        await api('POST', '/api/ketang/class-photo/stop', {}); LS.del('kt_cphoto'); alive = false; clearInterval(timer); close();
+      };
+      const shell = document.getElementById('kt-modal'), obs = new MutationObserver(() => { if (!shell.isConnected) { alive = false; clearInterval(timer); obs.disconnect(); } });
+      obs.observe(document.body, { childList: true });
+      draw(); timer = setInterval(draw, 3000);
+    });
+  }
+  // 放进「课堂工具」菜单（歌曲下面）
+  setTimeout(function addCPhoto() {
+    const song = [...document.querySelectorAll('.ct-bar button')].find(b => /🎵/.test(b.textContent));
+    if (!song) { setTimeout(addCPhoto, 800); return; }
+    if (document.getElementById('kt-cphoto-btn')) return;
+    const b = document.createElement('button'); b.id = 'kt-cphoto-btn'; b.type = 'button'; b.className = song.className; b.textContent = '📸 全班扫码自拍';
+    b.onclick = () => { song.closest('[hidden], .ct-menu, div')?.setAttribute('hidden', ''); document.body.classList.remove('ct-menu-open'); classPhotoPanel(); };
+    song.after(b);
+  }, 1500);
+
   // ★ 新建班级：先选评分方案（放在班级名称下面）；粘贴的名单也走线上建班
   setInterval(() => {
     const nameInput = document.getElementById('clsName'), del = document.getElementById('delCls');

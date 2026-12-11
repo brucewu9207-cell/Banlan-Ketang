@@ -656,6 +656,7 @@
     button('退出分组',()=>{c.classroomGroups=[];save();show();decorate();},row);show();
   }
   let studentPhotos={};
+  window.ktReloadPhotos=()=>loadStudentPhotos();  // ★ 线上版：全班自拍保存后刷新卡片照片
   async function loadStudentPhotos(){try{const r=await fetch('/api/photos',{headers:{'X-Classroom-Token':window.classroomConnection.token}});if(r.ok){studentPhotos=await r.json();paintPhotos();}}catch{}}
   addEventListener('classroom-ready',loadStudentPhotos);
   if(window.classroomConnection?.token)loadStudentPhotos();
