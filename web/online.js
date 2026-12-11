@@ -187,13 +187,7 @@
       // 顶部按钮有统一的宽度和字号（!important），这里也用 important 盖过去
       Object.entries({ flex: '0 0 auto', width: '38px', 'min-width': '38px', 'max-width': '38px', height: '38px', padding: '0', margin: '0 6px 0 0', 'border-radius': '50%',
         border: '1px solid #c9d8cc', background: '#fff', 'font-size': '18px', 'line-height': '1', cursor: 'pointer' }).forEach(([k, v]) => b.style.setProperty(k, v, 'important'));
-      b.onclick = async () => {
-        const v = await popup('斑斓账号：' + (me && me.name || ''), `用户名：${me && me.username}\n线上数据：${M.classes.length} 个班\n\n退出后，这台设备上的页面数据会清除；已经上传的记录不受影响。`, [['退出登录', 'out'], ['关闭', null]]);
-        if (v !== 'out') return;
-        if (Q.list.length && (await popup('还有记录没上传', `还有 ${Q.list.length} 条记录没上传，退出会丢失。确定退出吗？`, [['仍然退出', 'out'], ['取消', null]])) !== 'out') return;
-        Object.keys(localStorage).filter(k => /^(starboard\.|classroom\.|records-|cls\.|kt_)/.test(k)).forEach(k => LS.del(k));
-        location.reload();
-      };
+      b.onclick = () => accountMenu();
       sel.before(b);
     };
     if (document.body) add(); else addEventListener('DOMContentLoaded', add, { once: true });
@@ -934,6 +928,89 @@
     draw(); document.body.append(shell);
   }
 
+
+  // ─── 账号菜单：使用说明、反馈、（管理员）查看反馈、退出登录 ───
+  function ktModal(title, build) {
+    document.getElementById('kt-modal')?.remove();
+    const shell = document.createElement('div'); shell.id = 'kt-modal';
+    shell.style.cssText = 'position:fixed;inset:0;z-index:3000;background:#0005;display:flex;align-items:flex-start;justify-content:center;padding:6vh 16px;overflow:auto';
+    const box = document.createElement('div');
+    box.style.cssText = 'width:min(720px,100%);background:#fff;border-radius:16px;border:2px solid #80a58a;padding:20px 24px;color:#244d32;font-size:15px;line-height:1.6;position:relative';
+    box.innerHTML = `<button data-x style="position:absolute;right:14px;top:12px;width:34px;height:34px;border-radius:50%;border:1px solid #ccc;background:#fff;font-size:18px;cursor:pointer">×</button><h2 style="margin:0 0 10px;font-size:21px"></h2><div data-body></div>`;
+    box.querySelector('h2').textContent = title;
+    box.querySelector('[data-x]').onclick = () => shell.remove(); shell.onclick = e => { if (e.target === shell) shell.remove(); };
+    shell.append(box); document.body.append(shell); build(box.querySelector('[data-body]'), () => shell.remove());
+  }
+  const btnCss = 'padding:8px 16px;border-radius:9px;border:1px solid #9ab;background:#fff;cursor:pointer;font-size:15px;margin:4px 6px 4px 0';
+  const goCss = 'padding:8px 18px;border-radius:9px;border:0;background:#28643d;color:#fff;cursor:pointer;font-size:15px;margin:4px 6px 4px 0';
+  function accountMenu() {
+    const owner = !!(M.boot && M.boot.teacher && M.boot.teacher.owner);
+    ktModal('斑斓账号：' + (me && me.name || ''), (body, close) => {
+      body.innerHTML = `<p style="margin:0 0 12px;color:#567">用户名：${esc(me && me.username)} · 线上数据：${M.classes.length} 个班${Q.list.length ? ` · <b style="color:#a52b20">还有 ${Q.list.length} 条没上传</b>` : ''}</p>
+        <button data-a="guide" style="${btnCss}">📖 使用说明</button><button data-a="feedback" style="${btnCss}">💬 反馈问题 / 建议</button>${owner ? `<button data-a="list" style="${btnCss}">📋 查看老师反馈</button>` : `<button data-a="mine" style="${btnCss}">📋 我提过的反馈</button>`}
+        <div style="border-top:1px solid #e3ebe4;margin-top:14px;padding-top:12px"><button data-a="out" style="${btnCss};color:#a52b20">退出登录</button>
+        <small style="color:#789">退出后，这台设备上的页面数据会清除；已经上传的记录不受影响。</small></div>`;
+      body.onclick = async e => {
+        const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return;
+        if (a === 'guide') { window.open('/guide.html', '_blank'); return; }
+        if (a === 'feedback') return feedbackForm();
+        if (a === 'list' || a === 'mine') return feedbackList();
+        if (a === 'out') {
+          close();
+          if (Q.list.length && (await popup('还有记录没上传', `还有 ${Q.list.length} 条记录没上传，退出会丢失。确定退出吗？`, [['仍然退出', 'out'], ['取消', null]])) !== 'out') return;
+          Object.keys(localStorage).filter(k => /^(starboard\.|classroom\.|records-|cls\.|kt_)/.test(k)).forEach(k => LS.del(k));
+          location.reload();
+        }
+      };
+    });
+  }
+  function pageContext() {
+    const sel = document.getElementById('classSel'), lesson = document.getElementById('lessonNumber'), rec = document.getElementById('recordsApp');
+    const parts = [];
+    try { parts.push('班级 ' + (sel ? sel.options[sel.selectedIndex].text : '')); } catch {}
+    try { if (lesson && lesson.selectedIndex >= 0) parts.push(lesson.options[lesson.selectedIndex].text); } catch {}
+    if (rec && !rec.hidden) parts.push('总表 · ' + (rec.querySelector('#recordsNav .active, #recordsNav [aria-current], #recordsNav button.selected')?.textContent || ''));
+    parts.push('屏幕 ' + innerWidth + '×' + innerHeight, navigator.userAgent.replace(/^Mozilla\/5\.0 /, '').slice(0, 160));
+    if (Q.list.length) parts.push(`待上传 ${Q.list.length} 条`);
+    return parts.join(' · ');
+  }
+  function feedbackForm() {
+    const ctx = pageContext();
+    ktModal('反馈问题 / 建议', (body, close) => {
+      body.innerHTML = `<label style="margin-right:14px"><input type="radio" name="kt-fk" value="problem" checked> 遇到问题</label><label><input type="radio" name="kt-fk" value="idea"> 建议</label>
+        <textarea data-t style="width:100%;height:150px;margin-top:10px;font-size:15px;padding:10px;border-radius:10px;border:1px solid #b7c8ba" placeholder="发生了什么？哪个班、哪一节课、点了什么按钮、看到什么提示……"></textarea>
+        <small style="color:#789;display:block;margin:4px 0 10px">会一起发送：${esc(ctx)}</small>
+        <button data-send style="${goCss}">发送</button><span data-msg style="margin-left:8px"></span>`;
+      body.querySelector('textarea').focus();
+      body.querySelector('[data-send]').onclick = async () => {
+        const text = body.querySelector('[data-t]').value.trim(), msg = body.querySelector('[data-msg]');
+        if (!text) { msg.style.color = '#a52b20'; msg.textContent = '请先写下内容'; return; }
+        const r = await api('POST', '/api/ketang/feedback', { kind: body.querySelector('input[name="kt-fk"]:checked').value, text, context: ctx });
+        if (!r.ok) { msg.style.color = '#a52b20'; msg.textContent = r.offline ? '现在连不上服务器，请联网后再发。' : (r.data.error || '没有发送成功'); return; }
+        body.innerHTML = '<p style="font-size:16px">✅ 已发送，谢谢！管理员处理后，你可以在「我提过的反馈」里看到状态。</p>';
+        setTimeout(close, 2200);
+      };
+    });
+  }
+  function feedbackList() {
+    ktModal('反馈', async (body) => {
+      body.innerHTML = '正在读取…';
+      const draw = async () => {
+        const r = await api('GET', '/api/ketang/feedback'); if (!r.ok) { body.textContent = r.data.error || '读取失败'; return; }
+        const { owner, items } = r.data, open = items.filter(x => !x.done).length;
+        body.innerHTML = items.length ? `<p style="margin:0 0 8px;color:#567">共 ${items.length} 条，未处理 ${open} 条</p>` + items.map(x => `<div style="border:1px solid ${x.done ? '#e3ebe4' : '#c9a35b'};border-radius:10px;padding:10px 12px;margin:8px 0;background:${x.done ? '#fafcfa' : '#fffaf0'}">
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b>${x.kind === 'idea' ? '💡 建议' : '⚠️ 问题'}</b>${owner ? `<span>${esc(x.name || x.username)}（${esc(x.username)}）</span>` : ''}<small style="color:#789">${esc(String(x.at || '').replace('T', ' ').slice(0, 16))}</small>
+            <span style="margin-left:auto;font-size:13px;color:${x.done ? '#28643d' : '#a36b00'}">${x.done ? '已处理' : '未处理'}</span>
+            ${owner ? `<button data-done="${esc(x.key)}" data-t="${esc(x.teacher)}" data-v="${x.done ? 0 : 1}" style="${btnCss};padding:3px 10px;font-size:13px">${x.done ? '改回未处理' : '标记已处理'}</button>` : ''}</div>
+            <div style="white-space:pre-wrap;margin-top:6px">${esc(x.text)}</div>${x.context ? `<small style="color:#789;display:block;margin-top:4px">${esc(x.context)}</small>` : ''}</div>`).join('') : '<p>还没有反馈。</p>';
+        body.querySelectorAll('[data-done]').forEach(bt => bt.onclick = async () => {
+          bt.disabled = true; const rr = await api('POST', '/api/ketang/feedback/done', { key: bt.dataset.done, teacher: bt.dataset.t, done: bt.dataset.v === '1' });
+          if (!rr.ok) { bt.disabled = false; popup('没有标记成', rr.data.error || ''); return; } draw();
+        });
+      };
+      draw();
+    });
+  }
   // ★ 新建班级：先选评分方案（放在班级名称下面）；粘贴的名单也走线上建班
   setInterval(() => {
     const nameInput = document.getElementById('clsName'), del = document.getElementById('delCls');

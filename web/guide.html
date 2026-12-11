@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>斑斓课堂 · 使用说明</title>
+<style>
+  :root { --green: #28643d; --line: #d5e2d5; --ink: #1f2b24; --muted: #5d6b62; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 17px/1.75 -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", "Segoe UI", sans-serif; color: var(--ink); background: #f6f8f5; }
+  header { background: var(--green); color: #fff; padding: 22px 24px; }
+  header h1 { margin: 0; font-size: 26px; }
+  header p { margin: 4px 0 0; opacity: .9; }
+  main { max-width: 900px; margin: 0 auto; padding: 18px 20px 60px; }
+  nav { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 12px 18px; margin: 14px 0; }
+  nav a { color: var(--green); margin-right: 14px; white-space: nowrap; line-height: 2; }
+  section { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 6px 22px 14px; margin: 14px 0; }
+  h2 { font-size: 21px; color: var(--green); border-bottom: 1px solid var(--line); padding-bottom: 6px; }
+  h3 { font-size: 17px; margin: 18px 0 4px; }
+  li { margin: 3px 0; }
+  .tip { background: #f3f7f2; border-left: 4px solid var(--green); padding: 8px 12px; border-radius: 0 8px 8px 0; color: var(--muted); }
+  .warn { background: #fff6e8; border-left: 4px solid #c27b12; padding: 8px 12px; border-radius: 0 8px 8px 0; }
+  kbd, .btn { display: inline-block; border: 1px solid #b7c8ba; border-radius: 7px; padding: 0 7px; background: #fff; font-size: 15px; white-space: nowrap; }
+  a.back { color: #fff; }
+</style>
+</head>
+<body>
+<header>
+  <h1>斑斓课堂 · 使用说明</h1>
+  <p>课堂星星榜线上版：点名、加星、课堂记录、单元测试、PBL、期末汇总，在任何设备上都能用。 <a class="back" href="/">← 回到斑斓课堂</a></p>
+</header>
+<main>
+<nav>
+  <a href="#login">登录</a><a href="#class">建班</a><a href="#lesson">每节课</a><a href="#card">学生卡片</a><a href="#tools">顶部按钮</a>
+  <a href="#records">总表</a><a href="#tests">在线测试</a><a href="#scheme">评分方案</a><a href="#move">换班</a><a href="#term">新学期</a><a href="#offline">断网</a><a href="#help">问题与反馈</a>
+</nav>
+
+<section id="login">
+  <h2>1. 登录</h2>
+  <ul>
+    <li>打开 <b>banlan-ketang.vercel.app</b>，用<b>斑斓老师账号</b>登录（和斑斓汉字是同一个账号）。还没有账号的，先到斑斓汉字老师端注册。</li>
+    <li>顶部最左边的 <span class="btn">👤</span> 是账号按钮：在这里看使用说明、提反馈、退出登录。</li>
+    <li>忘记密码：请联系管理员重置，会拿到一个临时密码。</li>
+  </ul>
+  <p class="tip">请把 banlan-ketang.vercel.app 存成书签，手机、平板、电脑都能用同一个账号。</p>
+</section>
+
+<section id="class">
+  <h2>2. 建班和名单</h2>
+  <ul>
+    <li>点顶部班级下拉菜单，选 <span class="btn">＋ 新建班级…</span>。</li>
+    <li>填<b>班级名称</b>，再选<b>评分方案</b>：一般选「项目组标准版」；自己有个性化方案的可以选自己的。建班后也能换（见「评分方案」）。</li>
+    <li>名单有两种放法：
+      <ul>
+        <li><b>粘贴</b>：一行一个学生姓名。</li>
+        <li><b>导入名单</b>：选学校导出的 xlsx、Word（docx）、CSV 或文本文件。有「学号 / ID / ESIS」列时会自动配上学号，请核对后再保存。图片、PDF 和旧版 xls 请先另存为 xlsx，或直接粘贴。</li>
+      </ul>
+    </li>
+    <li>学号最好和斑斓里的学号一致，在线测试的成绩才能对上。</li>
+  </ul>
+</section>
+
+<section id="lesson">
+  <h2>3. 每节课怎么用</h2>
+  <ol>
+    <li>选班级，再在 <span class="btn">选择周次/课次</span> 里选这节课（已经保存过的课会标「已保存」），确认日期。</li>
+    <li><b>点名</b>：卡片默认是「出勤」，只要把缺勤、迟到、未进班的学生改过来，然后点 <span class="btn">保存出勤</span>。</li>
+    <li><b>上课</b>：点学生卡片加星；需要时点「警告」；完成课堂作业的点作业本（每节一次）。</li>
+    <li>下课前点 <span class="btn">保存课堂表现</span>，这节课的星星、警告、备注就存好了。</li>
+  </ol>
+  <p class="tip">这节课没上（考试、活动等）：在 <span class="btn">课程进度</span> 里标「未授课」并写原因，这节不算出勤和参与分。</p>
+</section>
+
+<section id="card">
+  <h2>4. 学生卡片</h2>
+  <ul>
+    <li>右上角字母是学生<b>现在的等级</b>（按班级的评分方案算，没录的分按 0 算，所以学期中间大多偏低）。</li>
+    <li>右侧一列从上到下：<b>总星数</b> → <b>作业本</b>（完成课堂作业）→ <b>换班</b> → <b>警告</b>。</li>
+    <li>用<b>项目组标准版</b>的班：卡片底部有 <span class="btn">Excellent</span> <span class="btn">Normal</span> <span class="btn">Poor</span>，这就是这节课的参与分（不选就是 Normal），和「保存课堂表现」一起保存；标准版不用警告。</li>
+    <li>缺勤、未进班的学生，这些按钮是灰的。</li>
+  </ul>
+</section>
+
+<section id="tools">
+  <h2>5. 顶部按钮</h2>
+  <ul>
+    <li><span class="btn">全班 +⭐</span> 给全班每人加一颗星。</li>
+    <li><span class="btn">今日出勤</span> 看今天各班的出勤，方便录进学校系统。</li>
+    <li><span class="btn">外出卡</span> 学生出教室时登记，回来再点一下。</li>
+    <li><span class="btn">课程进度</span> 记这节课讲到哪里、下节课计划；这节没上课时在这里标「未授课」。</li>
+    <li><span class="btn">锁定大屏</span> 投屏时锁住，学生不能乱点。</li>
+    <li><span class="btn">课堂工具</span> 计时、分组等课堂小工具。</li>
+    <li><span class="btn">重置</span> 清空本班所有星星和警告，从头开始（会先确认）。</li>
+  </ul>
+</section>
+
+<section id="records">
+  <h2>6. 总表（学期记录）</h2>
+  <ul>
+    <li><b>班级与名单</b>：学校、老师、学生名单、学号、备注（SEN 写在这里）、转入日期。</li>
+    <li><b>课堂记录</b>：每节课的出勤、参与和备注，可以逐格修改。</li>
+    <li><b>单元测试 / 期末小测</b>：听、说、认读、书写分数；听和说都填时「听说」自动相加。</li>
+    <li><b>PBL 项目</b>：每个项目的过程分和成果分。</li>
+    <li><b>期末汇总</b>：每个学生的七项分数、总分、等级，随记录自动更新。</li>
+    <li><b>学生报告 / 全班报告</b>：可以打印或存成 PDF。</li>
+  </ul>
+  <p class="tip">改完记得点右下角 <span class="btn">保存</span>。</p>
+</section>
+
+<section id="tests">
+  <h2>7. 在线测试</h2>
+  <ul>
+    <li>顶部 <span class="btn">在线测试</span>：导入试卷（生成器的 JSON 或 PDF）、校对答案、发布给班级，学生用斑斓账号登录作答。</li>
+    <li>学生交卷后，在这里拉取成绩，填进单元测试；说和书写有参考分，老师听录音、看字后确认。</li>
+    <li>每个测试最多做两次，各项取最高分。</li>
+  </ul>
+</section>
+
+<section id="scheme">
+  <h2>8. 评分方案</h2>
+  <ul>
+    <li>在 <b>总表</b> 顶部点 <span class="btn">评分方案…</span>。</li>
+    <li><b>各班用的方案</b>：给班级换方案前，先点「预览并更换」，会列出哪些学生的总分或等级会变。</li>
+    <li><b>复制成新方案</b>：从项目组标准版复制一份，改成自己的规则（各项满分、参与分怎么算、取最高还是平均、取整、等级线）。项目组标准版由管理员维护，老师只能复制，不能改。</li>
+    <li><b>复制成测试班</b>：把一个班连同全部记录复制一份，换个方案试试，不影响原班。用完点「删除」。</li>
+  </ul>
+  <p class="warn">满分只用来显示和算卡片上的百分比，总分是七项直接相加。改了满分，录分时也要按新满分录。</p>
+</section>
+
+<section id="move">
+  <h2>9. 学生换班</h2>
+  <ul>
+    <li>先选一个课次，再点学生卡片上的 <span class="btn">换班</span>，选新班（只能换到同年级），确认。</li>
+    <li>课堂记录按「第几次上课」搬过去，测试和 PBL 分数全部带走；原班里这个学生标【已移出】，记录保留。</li>
+    <li>斑斓里如果有对应的班，学生在斑斓的账号也会一起换过去（学号和密码不变）。</li>
+    <li>点错了：完成窗口里有 <span class="btn">撤销换班</span>（新班里有了新记录后就不能撤销了）。</li>
+  </ul>
+</section>
+
+<section id="term">
+  <h2>10. 新学期</h2>
+  <ul>
+    <li>学期结束后，在点名页顶部的学期选择里选 <span class="btn">T2 · 开始新学期</span>，确认后：名单带到新学期（已移出的不带），SEN 备注保留；星星、记录、分数、分组、分层都从零开始。</li>
+    <li>旧学期会存档：在学期选择里选回 T1 可以看，但不能改。</li>
+    <li>点错了：<b>总表 → 撤销新学期…</b></li>
+  </ul>
+</section>
+
+<section id="offline">
+  <h2>11. 网络不好的时候</h2>
+  <ul>
+    <li>加星、点名先存在这台设备上，网络恢复后自动上传；没上传完之前不要退出登录。</li>
+    <li>换班、开始新学期、换评分方案需要联网，没上传完的记录要先上传。</li>
+    <li>如果弹出「今天的免费用量用完了」，记录会留在设备上，第二天自动补传。</li>
+  </ul>
+</section>
+
+<section id="help">
+  <h2>12. 遇到问题</h2>
+  <ul>
+    <li>点左上角 <span class="btn">👤</span> → <span class="btn">反馈问题 / 建议</span>，写下发生了什么（哪个班、哪一节、点了什么），会自动带上你现在所在的班和页面。</li>
+    <li>管理员会看到所有老师的反馈，处理后标记「已处理」。</li>
+  </ul>
+</section>
+</main>
+</body>
+</html>
