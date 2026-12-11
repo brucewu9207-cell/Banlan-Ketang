@@ -1080,13 +1080,13 @@
   async function installApp(fromMenu) {
     if (isStandalone() || NATIVE_EARLY) { if (fromMenu) popup('已经是 App', '你现在用的就是 App 版。'); return; }
     if (installEvt) {
-      const v = await popup('📲 把斑斓课堂装成 App', '装好后桌面上会有斑斓课堂的图标，点开就是全屏的课堂星星榜，不用再打开浏览器、输网址。\n数据和网页版完全一样，自动同步。', [['安装', 'go'], ['以后再说', null]]);
+      const v = await popup('📲 把斑斓课堂装成 App', '装好后桌面上会有斑斓课堂的图标，点开就是全屏的课堂星星榜，不用再打开浏览器、输网址。\n数据和网页版完全一样，自动同步。', [['以后再说', null], ['安装', 'go']]);
       if (v !== 'go') { LS.set('kt_install_later', Date.now()); return; }
       installEvt.prompt(); const r = await installEvt.userChoice.catch(() => null); installEvt = null;
       if (r && r.outcome === 'accepted') LS.set('kt_installed', 1); else LS.set('kt_install_later', Date.now());
       return;
     }
-    const v = await popup('📲 把斑斓课堂装成 App', '装好后桌面上会有斑斓课堂的图标，点开就像 App 一样全屏使用。\n\n' + installSteps(), [['知道了', 'ok'], ['以后再说', null]]);
+    const v = await popup('📲 把斑斓课堂装成 App', '装好后桌面上会有斑斓课堂的图标，点开就像 App 一样全屏使用。\n\n' + installSteps(), [['以后再说', null], ['知道了', 'ok']]);
     LS.set('kt_install_later', Date.now()); return v;
   }
   window.ktInstallApp = installApp;
