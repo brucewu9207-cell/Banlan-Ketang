@@ -1126,7 +1126,17 @@
       return { ok: true };
     },
     'POST /api/face': () => { throw Error('线上版不支持自动识别人脸，请手动拖动和缩放照片。'); },
-    'POST /api/phone-photo': () => { throw Error('线上版请直接在手机或平板上打开斑斓课堂，用「选择照片」拍照。'); },
+    'POST /api/phone-photo': async b => {  // ★ 手机拍照：经后台中转，手机扫码即可，不用连同一个 Wi-Fi
+      if (b && b.session) {
+        if (b.cancel) { await api('POST', '/api/ketang/phone/cancel', { session: b.session }); return { ok: true }; }
+        const r = await api('GET', '/api/ketang/phone/poll?session=' + encodeURIComponent(b.session));
+        if (!r.ok) { if (r.offline) return {}; throw Error(r.data.error || '取照片失败'); }
+        return r.data;
+      }
+      const r = await api('POST', '/api/ketang/phone/start', {});
+      if (!r.ok) throw Error(r.offline ? '手机拍照需要联网。' : (r.data.error || '没有开成拍照'));
+      return { session: r.data.session, url: location.origin + '/phone.html?s=' + r.data.session, online: true };
+    },
     'POST /api/manager': b => { const c = byName(b.class); if (!c) throw Error('未知班级'); putDoc('manager:' + c.id, String(b.id || ''), '小班长'); return { ok: true }; },
     'POST /api/tiers': b => { const c = byName(b.class); if (!c) throw Error('未知班级'); if (!Array.isArray(b.tiers)) throw Error('分层无效'); putDoc('tiers:' + c.id, b.tiers, '课堂分层'); return { ok: true }; },
     'POST /api/groups': b => { const c = byName(b.class); if (!c) throw Error('未知班级'); putDoc('groups:' + c.id, b.groups || [], '固定分组'); return { ok: true }; },
