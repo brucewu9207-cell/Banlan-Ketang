@@ -1362,6 +1362,112 @@
     anchor.after(b);
   }, 1500);
 
+  // ─── 下载 Excel：项目组「课堂记录与成绩跟踪表」空白模板 + 线上数据（名单、课堂记录、单元测评、PBL） ───
+  //     标准版班级：期末汇总用模板公式自己算；个人方案：期末汇总写入线上算好的分数（和线上看到的一样）
+  const NSX = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+  const colL = n => { let s = ''; while (n) { const k = (n - 1) % 26; s = String.fromCharCode(65 + k) + s; n = Math.floor((n - 1) / 26); } return s; };
+  const colN = L => [...L].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0);
+  function setCell(doc, ref, val, opts = {}) {
+    const m = /^([A-Z]+)(\d+)$/.exec(ref), rowN = +m[2], data = doc.getElementsByTagNameNS(NSX, 'sheetData')[0];
+    let row = [...data.children].find(r => +r.getAttribute('r') === rowN);
+    if (!row) { row = doc.createElementNS(NSX, 'row'); row.setAttribute('r', rowN); const after = [...data.children].find(r => +r.getAttribute('r') > rowN); data.insertBefore(row, after || null); }
+    let c = [...row.children].find(x => x.getAttribute('r') === ref);
+    if (!c) { c = doc.createElementNS(NSX, 'c'); c.setAttribute('r', ref); const after = [...row.children].find(x => colN(/^[A-Z]+/.exec(x.getAttribute('r'))[0]) > colN(m[1])); row.insertBefore(c, after || null); }
+    if (c.getElementsByTagNameNS(NSX, 'f').length && !opts.force) return;  // 公式格不动（除非指定）
+    while (c.firstChild) c.removeChild(c.firstChild); c.removeAttribute('t');
+    if (val === null || val === undefined || val === '') return;
+    if (typeof val === 'number' && isFinite(val)) { const v = doc.createElementNS(NSX, 'v'); v.textContent = String(val); c.append(v); return; }
+    c.setAttribute('t', 'inlineStr'); const is = doc.createElementNS(NSX, 'is'), t = doc.createElementNS(NSX, 't'); t.setAttribute('xml:space', 'preserve'); t.textContent = String(val); is.append(t); c.append(is);
+  }
+  const ATT_TEXT = { present: '✓ Present', absent: '✖ Absent', late: '⏰ Late', outside: '🚫 outside', na: 'N/A', makeup: '📝 Makeup' };
+  const LEVEL_TEXT = { excellent: '⭐ Excellent', normal: '➖ Normal', poor: '⚠️ Poor', pending: '待录入' };
+  let zipLib = null;
+  const jszip = () => zipLib || (zipLib = new Promise((ok, bad) => { if (window.JSZip) return ok(window.JSZip); const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js'; sc.onload = () => ok(window.JSZip); sc.onerror = () => { zipLib = null; bad(Error('下载 Excel 需要联网（读取工具下载失败）')); }; document.head.append(sc); }));
+  async function exportExcel(c) {
+    const JSZip = await jszip(), d = c.d;
+    const tpl = await rawFetch('/kt-template.xlsx'); if (!tpl.ok) throw Error('读取 Excel 模板失败');
+    const zip = await JSZip.loadAsync(await tpl.arrayBuffer()), P = new DOMParser(), S = new XMLSerializer(), docs = {};
+    const sheet = async n => docs[n] || (docs[n] = P.parseFromString(await zip.file(`xl/worksheets/sheet${n}.xml`).async('string'), 'application/xml'));
+    const [R, C, U, PB, F] = [await sheet(2), await sheet(3), await sheet(4), await sheet(5), await sheet(6)];
+    const studs = d.students.slice().sort((a, b) => (a.number || 999) - (b.number || 999) || a.name.localeCompare(b.name)).slice(0, 40);
+    const term = (M.boot && M.boot.term && M.boot.term.name) || 'Term 1';
+    setCell(R, 'C1', d.class.school || ''); setCell(R, 'G1', (me && me.name) || ''); setCell(R, 'C2', term); setCell(R, 'E2', d.class.name);
+    const rowOf = new Map();
+    studs.forEach((st, i) => {
+      const r = 5 + i; rowOf.set(st.id, r);
+      const note = st.removed && !/^【已移出】/.test(st.note || '') ? '【已移出】' + (st.note || '') : (st.note || '');
+      setCell(R, 'A' + r, st.number || i + 1); setCell(R, 'B' + r, st.name); setCell(R, 'C' + r, st.code); setCell(R, 'D' + r, note); setCell(R, 'E' + r, st.join_date || '');
+    });
+    // 课堂记录：模板 22 节（第 23–24 节只在线上，和 Mac 版一样不写 Excel）
+    const byKey = new Map(d.records.map(r => [r.lesson + '|' + r.student, r]));
+    for (const L of d.lessons) {
+      if (L.idx >= 22) continue;
+      const base = 5 + L.idx * 3, nt = L.notTaught || L.not_taught;
+      setCell(C, colL(base) + '1', `Week${L.week || Math.floor(L.idx / 2) + 1}_Lesson${L.slot || L.idx % 2 + 1}` + (L.title ? ' · ' + L.title : '') + (nt ? '（不计统计）【未授课】' : ''));
+      for (const st of studs) {
+        const rec = byKey.get(L.idx + '|' + st.id); if (!rec) continue;
+        const r = rowOf.get(st.id) - 2, att = ATT_TEXT[rec.status] || rec.status || '';
+        const part = nt ? '—' : rec.level ? LEVEL_TEXT[rec.level] || '' : ['absent', 'outside', 'na'].includes(rec.status) ? '' : '⭐×' + (rec.stars || 0);
+        const note = [rec.warned ? '警告' + (rec.warning_note ? '内容：' + rec.warning_note : '') : '', rec.note || ''].filter(Boolean).join('；');
+        setCell(C, colL(base) + r, att); setCell(C, colL(base + 1) + r, rec.status ? part : ''); setCell(C, colL(base + 2) + r, note);
+      }
+    }
+    // 单元测评（Unit 1–4 + 期末小测）、PBL 1–4
+    const sc = new Map(); for (const x of d.scores) { const k = x.assessment + '|' + x.student; (sc.get(k) || sc.set(k, {}).get(k))[x.item] = x.value; }
+    const asm = (kind, idx) => d.assessments.find(a => a.kind === kind && a.idx === idx);
+    for (let u = 0; u < 5; u++) {
+      const a = u < 4 ? asm('unit', u) : asm('final_quiz', 0); if (!a) continue;
+      const c0 = 3 + u * 3; if (a.title) setCell(U, colL(c0) + '3', a.title);
+      for (const st of studs) { const v = sc.get(a.id + '|' + st.id) || {}, r = rowOf.get(st.id);
+        const ls = v.listen != null && v.speak != null ? v.listen + v.speak : v.ls;
+        setCell(U, colL(c0) + r, ls ?? ''); setCell(U, colL(c0 + 1) + r, v.read ?? ''); setCell(U, colL(c0 + 2) + r, v.write ?? ''); }
+    }
+    if ((d.class.settings || {}).finalQuizIncluded) setCell(U, 'E1', 'Yes');
+    for (let p = 0; p < 4; p++) {
+      const a = asm('pbl', p); if (!a) continue; const c0 = 3 + p * 2;
+      if (a.title) setCell(PB, colL(c0) + '2', a.title);
+      for (const st of studs) { const v = sc.get(a.id + '|' + st.id) || {}, r = rowOf.get(st.id) - 1; setCell(PB, colL(c0) + r, v.process ?? ''); setCell(PB, colL(c0 + 1) + r, v.outcome ?? ''); }
+    }
+    // 个人方案：期末汇总写入线上算好的分数（标准版用模板公式）
+    const custom = d.scheme && d.scheme.id !== 'standard';
+    if (custom) {
+      const { results } = scored(c), res = new Map(results.map(x => [x.id, x]));
+      for (const st of studs) { const x = res.get(st.id), r = rowOf.get(st.id) + 1; if (!x) continue;
+        ['att', 'part', 'ls', 'read', 'write', 'process', 'outcome'].forEach((k, j) => setCell(F, colL(3 + j) + r, x[k] ?? '', { force: true }));
+        setCell(F, 'J' + r, x.total ?? '', { force: true }); setCell(F, 'K' + r, x.grade || '', { force: true }); }
+    }
+    for (const n of [2, 3, 4, 5, 6]) zip.file(`xl/worksheets/sheet${n}.xml`, S.serializeToString(docs[n]));
+    const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    return { blob, name: `${d.class.name}_课堂记录与成绩跟踪表_${new Date().toISOString().slice(0, 10)}.xlsx`, custom, schemeName: d.scheme && d.scheme.name };
+  }
+  async function saveBlob(blob, name) {
+    if (NATIVE_EARLY && window.webkit.messageHandlers.local) {  // Mac App：交给 App 弹出「存储」窗口
+      const r = await window.webkit.messageHandlers.local.postMessage({ saveFile: name, b64: await b64of(blob) });
+      if (r && r.error) throw Error(r.error); return r && r.path;
+    }
+    const a = document.createElement('a'), u = URL.createObjectURL(blob); a.href = u; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000);
+  }
+  window.ktDownloadExcel = async name => {
+    const term = window.classroomTermView && window.classroomTermView.id;  // 正在看存档学期时导出那个学期
+    const c = await classFor(new URLSearchParams(term ? { class: name, term } : { class: name }));
+    if (!c || !c.d) throw Error('这个班的数据还没读完，请稍等再试');
+    const out = await exportExcel(c);
+    await saveBlob(out.blob, out.name); return out;
+  };
+  setInterval(() => {
+    const anchor = document.getElementById('kt-schemes-btn');
+    if (!anchor || document.getElementById('kt-excel-btn')) return;
+    const b = document.createElement('button'); b.id = 'kt-excel-btn'; b.type = 'button'; b.textContent = '⬇️ 下载 Excel';
+    b.onclick = async () => {
+      const name = (document.getElementById('recordsClass') || {}).value; if (!name) return;
+      b.disabled = true; const old = b.textContent; b.textContent = '正在生成…';
+      try { const out = await window.ktDownloadExcel(name); if (out && out.custom) popup('已下载', `「${out.name}」已经下载。\n这个班用的是「${out.schemeName}」，期末汇总里的分数已经按线上算好写进去了，和线上看到的一样。\n名单、课堂记录、单元测评、PBL 都在，第 23–24 节只在线上（Excel 模板只有 22 节）。`); }
+      catch (e) { popup('没有下载成', e.message || String(e)); }
+      b.disabled = false; b.textContent = old;
+    };
+    anchor.after(b);
+  }, 1500);
+
   // ─── 接住页面的请求 ───
   const routes = {
     'GET /api/session': () => ({ token: 'online' }),
