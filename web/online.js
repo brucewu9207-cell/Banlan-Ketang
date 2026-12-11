@@ -6,6 +6,8 @@
 (function () {
   'use strict';
   const API = new URLSearchParams(location.search).get('api') || 'https://banlan-api.bruce-wu9207.workers.dev';
+  // ★ Vercel 的快照地址（banlan-ketang-xxxx-bruce11.vercel.app）不会更新：自动转到正式地址
+  if (/^banlan-ketang-[a-z0-9]+-bruce11\.vercel\.app$/.test(location.hostname)) { location.replace('https://banlan-ketang.vercel.app' + location.pathname + location.search + location.hash); return; }
   const NATIVE_EARLY = !!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.local);  // 在 Mac App 里
   const rawFetch = window.fetch.bind(window);
   const LS = {
@@ -1073,7 +1075,7 @@
     const safari = /Safari/.test(ua) && !/Chrome|CriOS|Edg|Firefox|FxiOS/.test(ua);
     if (ios && safari) return '在 Safari 里点下方的「分享」按钮（方框加向上箭头）→「添加到主屏幕」→「添加」。\n之后从桌面上的斑斓课堂图标打开，就像 App 一样全屏使用。';
     if (ios) return '请先用 Safari 打开 banlan-ketang.vercel.app，再点「分享」→「添加到主屏幕」。';
-    if (safari) return '在 Safari 菜单栏点「文件」→「添加到程序坞」→「添加」。\n之后从程序坞里的斑斓课堂图标打开。';
+    if (safari) return '点 Safari 右上角的「分享」按钮（方框加向上箭头），或菜单栏「文件」→「添加到程序坞」→「添加」。\n之后从程序坞里的斑斓课堂图标打开。';
     if (/Android/.test(ua)) return '在浏览器右上角菜单（⋮）里点「安装应用」或「添加到主屏幕」。';
     return '在 Chrome 或 Edge 地址栏右边点「安装」图标（电脑带向下箭头的图标），或在右上角菜单（⋮）→「投放、保存和分享」→「安装斑斓课堂」。';
   }
