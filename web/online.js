@@ -1506,7 +1506,15 @@
       choices = rosterColumns(text.split(/\r?\n/).map(l => delim ? splitCsv(l) : [l]), '文本');
     } else if (ext === 'pdf' || IMG_EXT.test('.' + ext)) {  // ★ PDF、照片、扫描件：先取文字（扫描件在浏览器里识别），再按文本找姓名
       const text = await fileText(file, file.name, ['eng', 'ara']);
-      const rows = text.split(/\r?\n/).map(l => l.split('\t'));
+      // 识别出来的文字没有表格分列：自己拆成 序号 / 姓名 / 学号；标题行换成能认出的「序号 姓名 学号」
+      const rows = text.split(/\r?\n/).filter(l => l.trim()).map(l => {
+        if (l.includes('\t')) return l.split('\t');
+        if (/(name|姓名|الاسم)/i.test(l) && /(id|学号|no\.?|number|رقم)/i.test(l) && !/\d{5,}/.test(l)) return ['序号', '姓名', '学号'];
+        let m = /^\s*(\d{1,3})[.)、．]?\s+(.+?)\s+(\d{5,})\s*$/.exec(l); if (m) return [m[1], m[2], m[3]];
+        m = /^\s*(.+?)\s+(\d{5,})\s*$/.exec(l); if (m) return ['', m[1], m[2]];
+        m = /^\s*(\d{1,3})[.)、．]?\s+(.+)$/.exec(l); if (m) return [m[1], m[2], ''];
+        return ['', l.trim(), ''];
+      });
       choices = rosterColumns(rows, ext === 'pdf' ? 'PDF' : '照片');
     } else throw Error('线上版支持 xlsx、Word（docx）、CSV、文本、PDF 和照片；旧版 xls 请先另存为 xlsx，或直接粘贴名单。');
     if (!choices.length) throw Error('没有识别到可用姓名，请换用别的文件或直接粘贴名单。');
