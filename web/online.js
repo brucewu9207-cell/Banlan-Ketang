@@ -1061,6 +1061,53 @@
       draw();
     });
   }
+  // ─── 自动识别人脸 + 白底头像（浏览器里做，照片不上传）：和 Mac 版 FaceCrop 一样返回 {face:[x,y,w,h]（0~1，左上为原点）, image: 白底图} ───
+  const MP = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+  let mpTools = null;
+  function mediapipe() {
+    if (!mpTools) mpTools = (async () => {
+      const V = await import(MP + '/vision_bundle.mjs');
+      const files = await V.FilesetResolver.forVisionTasks(MP + '/wasm');
+      const face = await V.FaceDetector.createFromOptions(files, { baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite' }, runningMode: 'IMAGE', minDetectionConfidence: 0.4 });
+      let seg = null;
+      try { seg = await V.ImageSegmenter.createFromOptions(files, { baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite' }, runningMode: 'IMAGE', outputConfidenceMasks: true, outputCategoryMask: false }); } catch { }
+      return { face, seg };
+    })().catch(e => { mpTools = null; throw e; });
+    return mpTools;
+  }
+  async function detectFace(b) {
+    const data = String(b && b.photo || ''); if (!data.startsWith('data:image/')) throw Error('照片格式不正确');
+    const img = new Image(); img.src = data; await img.decode();
+    let tools; try { tools = await mediapipe(); } catch { return { face: [] }; }  // 识别工具下载不了（没网）：当作没找到，老师手动调
+    const W = img.naturalWidth, H = img.naturalHeight, out = { face: [] };
+    try {
+      const dets = tools.face.detect(img).detections || [];
+      let best = null; for (const d of dets) { const r = d.boundingBox; if (r && (!best || r.width * r.height > best.width * best.height)) best = r; }
+      if (best) {
+        // MediaPipe 的框只到眉毛、比 Mac 的小一圈：往上、往两边放大一点，和 Mac 版裁出来的大小接近
+        const w = best.width * 1.15, h = best.height * 1.3, x = best.originX - (w - best.width) / 2, y = best.originY - (h - best.height) * 0.75;
+        out.face = [Math.max(0, x / W), Math.max(0, y / H), Math.min(1, w / W), Math.min(1, h / H)];
+      }
+    } catch { }
+    if (tools.seg && out.face.length) {
+      try {
+        const res = tools.seg.segment(img), mask = res.confidenceMasks && res.confidenceMasks[0];
+        if (mask) {
+          const m = mask.getAsFloat32Array(), c = document.createElement('canvas'); c.width = W; c.height = H;
+          const g = c.getContext('2d'); g.drawImage(img, 0, 0); const px = g.getImageData(0, 0, W, H), d = px.data;
+          const mw = mask.width, mh = mask.height;
+          for (let yy = 0; yy < H; yy++) for (let xx = 0; xx < W; xx++) {
+            const a = Math.min(1, Math.max(0, (m[Math.floor(yy * mh / H) * mw + Math.floor(xx * mw / W)] - 0.25) / 0.5)), i = (yy * W + xx) * 4;  // 柔和边缘
+            d[i] = d[i] * a + 255 * (1 - a); d[i + 1] = d[i + 1] * a + 255 * (1 - a); d[i + 2] = d[i + 2] * a + 255 * (1 - a);
+          }
+          g.putImageData(px, 0, 0); out.image = c.toDataURL('image/jpeg', 0.9);
+          res.confidenceMasks.forEach(k => k.close && k.close());
+        }
+      } catch { }
+    }
+    return out;
+  }
+
   // ─── 全班扫码自拍：一个二维码，学生点自己名字 + 斑斓密码 + 自拍 → 老师在这里过目后保存 ───
   function shrinkPhoto(data, size = 320) {
     return new Promise((ok, bad) => { const i = new Image(); i.onload = () => { const c = document.createElement('canvas'); c.width = c.height = size; c.getContext('2d').drawImage(i, 0, 0, size, size); ok(c.toDataURL('image/jpeg', 0.85)); }; i.onerror = () => bad(Error('照片读不了')); i.src = data; });
@@ -1209,7 +1256,7 @@
       if (data) putDoc('photo:' + key, data, '学生照片'); else { delete M.docs['photo:' + key]; saveModel(); Q.add('PUT', '/api/ketang/docs/' + encodeURIComponent('photo:' + key), { value: null }, '删除照片'); }
       return { ok: true };
     },
-    'POST /api/face': () => { throw Error('线上版不支持自动识别人脸，请手动拖动和缩放照片。'); },
+    'POST /api/face': b => detectFace(b),
     'POST /api/phone-photo': async b => {  // ★ 手机拍照：经后台中转，手机扫码即可，不用连同一个 Wi-Fi
       if (b && b.session) {
         if (b.cancel) { await api('POST', '/api/ketang/phone/cancel', { session: b.session }); return { ok: true }; }
