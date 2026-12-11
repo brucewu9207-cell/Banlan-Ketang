@@ -1085,7 +1085,12 @@
     'GET /api/songs': () => ({ songs: [], folder: '' }),
     'GET /api/banlan-link': () => ({ username: me ? me.username : '', token: token || '', classes: (M.docs.banlanlink || {}).classes || {} }),
     'POST /api/banlan-link': b => { putDoc('banlanlink', { classes: b.classes || {} }, '斑斓班级码'); return { saved: true }; },
-    'GET /api/strokes': () => ({}),
+    'GET /api/strokes': async q => {  // ★ 笔顺数据：和 Mac 版同一份 hsk.json（第一次用时下载，之后浏览器缓存）
+      if (!window.__ktStrokes) window.__ktStrokes = rawFetch('/hsk.json').then(r => { if (!r.ok) throw Error('读取笔顺数据失败'); return r.json(); }).catch(e => { window.__ktStrokes = null; throw e; });
+      const all = await window.__ktStrokes, out = {};
+      for (const c of [...new Set([...String(q.get('c') || '').slice(0, 60)])]) if (all[c]) out[c] = all[c];
+      return out;
+    },
     'GET /api/workbook': async q => workbook(await classFor(q)),
     'POST /api/edit': b => editWorkbook(b),
     'GET /api/listen-speak': async q => listenSpeak(await classFor(q)),
