@@ -35,20 +35,20 @@
   <p class="sub" id="sub">正在打开…</p>
 
   <section id="step1" hidden>
-    <p class="sub">第 1 步：点你自己的名字</p>
+    <p class="sub">点你自己的名字（点错别人的名字，老师会看到）</p>
     <div class="names" id="names"></div>
   </section>
 
   <section id="step2" hidden>
     <div class="who" id="who"></div>
-    <p class="sub">第 2 步：输入你在<b>斑斓</b>里的密码（证明是你本人）</p>
+    <p class="sub">输入你在<b>斑斓</b>里的密码（证明是你本人）</p>
     <input type="password" id="pwd" autocomplete="off" inputmode="text" placeholder="斑斓密码">
     <button class="big" id="toCam">下一步：拍照</button>
     <button class="plain" id="back1">这不是我，重新选名字</button>
   </section>
 
   <section id="step3" hidden>
-    <p class="sub">第 3 步：把脸放在圆圈里，点「拍照」</p>
+    <p class="sub">把脸放在圆圈里，点「拍照」</p>
     <div class="cam"><video id="video" playsinline autoplay muted class="mirror"></video><img id="shot" alt="" hidden><div class="ring"></div></div>
     <button class="big" id="snap">拍照</button>
     <button class="big" id="send" hidden>交给老师</button>
@@ -84,7 +84,7 @@
       const b = document.createElement('button'); b.disabled = s.taken || s.locked;
       b.innerHTML = '<span></span>' + (s.taken ? '<small>已拍</small>' : s.locked ? '<small>已锁，请找老师</small>' : '');
       b.querySelector('span').textContent = s.name;
-      b.onclick = () => { me = s; $('who').textContent = s.name; $('pwd').value = ''; msg(''); show('step2'); $('pwd').focus(); };
+      b.onclick = () => { me = s; $('who').textContent = s.name; $('pwd').value = ''; msg(''); if (s.password) { show('step2'); $('pwd').focus(); } else { show('step3'); startCam(); } };  // 没设斑斓密码的不用输
       box.append(b);
     }
     show('step1');

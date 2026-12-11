@@ -1080,7 +1080,7 @@
       const qr = (() => { try { const q = qrcode(0, 'M'); q.addData(url); q.make(); return q.createSvgTag(6, 12); } catch { return ''; } })();
       body.innerHTML = `<div style="display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap">
           <div data-qr style="width:230px;cursor:zoom-in" title="点一下放大，方便投屏">${qr}</div>
-          <div style="flex:1;min-width:240px"><p style="margin:0 0 6px">学生用手机或电脑扫码 → 点自己的名字 → 输<b>斑斓密码</b> → 自拍。照片先到这里，你确认后才放到卡片上。</p>
+          <div style="flex:1;min-width:240px"><p style="margin:0 0 6px">学生用手机或电脑扫码 → 点自己的名字 → 输<b>斑斓密码</b>（没设密码的学生不用输）→ 自拍。照片先到这里，你确认后才放到卡片上。</p>
             <p style="margin:0 0 6px;color:#567;font-size:13px">一个名字拍过就锁住；一台设备只能拍一个名字。「不是他」= 名字重开、冒名那台设备不能再拍；「重拍」= 让他再拍一次。</p>
             <input readonly value="${esc(url)}" style="width:100%;font-size:12px;padding:6px;border:1px solid #ccd;border-radius:8px" onclick="this.select()">
             <p data-stat style="font-weight:700;margin:8px 0 4px"></p>
@@ -1108,7 +1108,7 @@
         const grid = body.querySelector('[data-grid]');
         grid.innerHTML = pend.map(x => `<div style="border:1px solid #c9d8cd;border-radius:12px;padding:8px;text-align:center;background:#fbfdfb">
             <img src="${x.photo}" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:50%">
-            <div style="font-weight:700;font-size:14px;margin:4px 0">${esc(x.name)}</div>
+            <div style="font-weight:700;font-size:14px;margin:4px 0">${esc(x.name)}</div>${x.nopwd ? '<div style="font-size:12px;color:#a36b00;margin-bottom:4px">⚠️ 未设斑斓密码，请看清是不是本人</div>' : ''}
             <button data-a="save" data-i="${x.idx}" style="${btnCss};padding:3px 8px;font-size:13px;margin:2px">保存</button><button data-a="retake" data-i="${x.idx}" style="${btnCss};padding:3px 8px;font-size:13px;margin:2px">重拍</button><button data-a="impostor" data-i="${x.idx}" style="${btnCss};padding:3px 8px;font-size:13px;margin:2px;color:#a52b20">不是他</button></div>`).join('');
         body.querySelector('[data-rest]').innerHTML = (saved.length ? '✅ 已保存：' + saved.map(x => esc(x.name)).join('、') : '') +
           (r.data.locked.length ? '<br>🔒 密码输错 5 次被锁：' + r.data.locked.map(x => `${esc(x.name)} <button data-a="unlock" data-i="${x.idx}" style="${btnCss};padding:2px 8px;font-size:12px">解锁</button>`).join(' ') : '');
