@@ -184,7 +184,9 @@
       if (!sel) return setTimeout(add, 300);
       const b = document.createElement('button'); b.id = 'kt-account'; b.type = 'button'; b.textContent = '👤';
       b.title = '斑斓账号：' + (me && me.name || ''); b.setAttribute('aria-label', b.title);
-      b.style.cssText = 'flex:0 0 auto;width:38px;min-width:38px;height:38px;padding:0;margin:0 6px 0 0;border-radius:50%;border:1px solid #c9d8cc;background:#fff;font-size:18px;line-height:1;cursor:pointer';
+      // 顶部按钮有统一的宽度和字号（!important），这里也用 important 盖过去
+      Object.entries({ flex: '0 0 auto', width: '38px', 'min-width': '38px', 'max-width': '38px', height: '38px', padding: '0', margin: '0 6px 0 0', 'border-radius': '50%',
+        border: '1px solid #c9d8cc', background: '#fff', 'font-size': '18px', 'line-height': '1', cursor: 'pointer' }).forEach(([k, v]) => b.style.setProperty(k, v, 'important'));
       b.onclick = async () => {
         const v = await popup('斑斓账号：' + (me && me.name || ''), `用户名：${me && me.username}\n线上数据：${M.classes.length} 个班\n\n退出后，这台设备上的页面数据会清除；已经上传的记录不受影响。`, [['退出登录', 'out'], ['关闭', null]]);
         if (v !== 'out') return;
