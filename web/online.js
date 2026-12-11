@@ -1290,9 +1290,9 @@
     return { ...r.data, students: roster(src), targetStudents: roster(dst) };
   };
 
-  // ─── 在 Mac App 里打开时：本机才能做的事交给 App（人脸、文字识别、名单导入、自动朗读、歌曲、笔顺、手机拍照、打开考试链接） ───
+  // ─── 在 Mac App 里打开时：本机才能做的事交给 App（人脸、文字识别、名单导入、自动朗读、歌曲、笔顺、打开考试链接）；手机拍照 App 里也走后台中转（有二维码、不用同一 Wi-Fi） ───
   const NATIVE = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.local;
-  const NATIVE_ROUTES = new Set(['POST /api/face', 'POST /api/phone-photo', 'POST /api/pdf-text', 'POST /api/import-roster', 'GET /api/songs', 'GET /api/strokes', 'POST /api/open-url']);
+  const NATIVE_ROUTES = new Set(['POST /api/face', 'POST /api/pdf-text', 'POST /api/import-roster', 'GET /api/songs', 'GET /api/strokes', 'POST /api/open-url']);
   const b64of = async blob => { const buf = new Uint8Array(await blob.arrayBuffer()); let s = ''; for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000)); return btoa(s); };
   const bytesOf = b64 => { const bin = atob(b64 || ''), out = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i); return out; };
   async function nativeCall(method, path, headers, body) {
