@@ -435,3 +435,7 @@ body #grid .stu>.ct-levels>button:disabled{opacity:.4;cursor:default}
 body.ct-overview #grid .stu.ct-has-levels .card-reward-actions{bottom:34px}
 body.ct-overview #grid .stu>.ct-levels{left:5px;right:5px;bottom:5px;height:24px;gap:4px}
 body.ct-overview #grid .stu>.ct-levels>button{font-size:10px}
+
+/* ★ 线上版：选择歌曲文件夹 */
+.ct-song-pick{display:block;width:auto;margin:0 0 10px auto;padding:6px 14px;border:1px solid #9ab8a2;border-radius:10px;background:#fff;color:#28643d;font-size:14px;cursor:pointer}
+.ct-song-pick.ct-song-pick-big{margin:18px auto;padding:14px 30px;border:0;background:#28643d;color:#fff;font-size:19px;font-weight:600}
