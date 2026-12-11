@@ -767,8 +767,21 @@
   }
   setTimeout(() => { ready().then(syncAudio).catch(() => { }); }, 4000);
   // 没有 sw.js 接管时（Mac App 里、第一次打开）：<audio src="/test-audio?..."> 由页面自己取来再播放
+  window.ktSay = text => {  // 设备自带中文语音
+    if (!window.speechSynthesis) { popup('不能朗读', '这个浏览器不支持朗读。'); return; }
+    const voices = speechSynthesis.getVoices(), zh = voices.find(v => /^zh[-_]CN/i.test(v.lang)) || voices.find(v => /^zh/i.test(v.lang));
+    if (voices.length && !zh) { popup('没有中文语音', '这台设备没有中文语音，读不出来。学生答题时，没有中文语音的设备也会读不出来。'); return; }
+    speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = 'zh-CN'; u.rate = 0.85; if (zh) u.voice = zh; speechSynthesis.speak(u);
+  };
   const fixAudio = el => {
-    const src = el.getAttribute('src'); if (!src || !src.startsWith('/test-audio') || (navigator.serviceWorker && navigator.serviceWorker.controller)) return;
+    const src = el.getAttribute('src'); if (!src || !src.startsWith('/test-audio')) return;
+    const nm = new URL(src, location.origin).searchParams.get('name') || '';
+    if (/\.tts$/.test(nm)) {  // 朗读项：换成「🔊 朗读」按钮
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = '🔊 朗读'; b.title = '设备自带语音朗读：' + nm.slice(0, -4);
+      b.style.cssText = 'padding:4px 12px;border-radius:8px;border:1px solid #9ab8a2;background:#fff;color:#28643d;cursor:pointer';
+      b.onclick = () => window.ktSay(nm.slice(0, -4)); el.replaceWith(b); return;
+    }
+    if (navigator.serviceWorker && navigator.serviceWorker.controller) return;
     el.removeAttribute('src');
     testAudio(new URL(src, location.origin)).then(r => r.ok ? r.blob() : null).then(b => { if (b) el.src = URL.createObjectURL(b); }).catch(() => { });
   };
@@ -1419,6 +1432,11 @@
     'POST /api/test-audio': (q, b) => saveTestAudio(q, b),
     'POST /api/test-tts': () => { throw Error('线上版不能自动合成朗读录音。请用手机录好真人录音后上传（mp3、m4a 都可以）。'); },
     'POST /api/pdf-text': async (q, file) => ({ text: await fileText(file, (file && file.name) || 'x.' + ((q && q.get && q.get('ext')) || 'pdf'), ['chi_sim', 'eng']) }),
+    'POST /api/test-tts': b => {  // ★ 浏览器里：不生成录音文件，标成「朗读」项（名字 = 文字 + .tts），播放时由设备自带语音当场读
+      const texts = (Array.isArray(b && b.texts) ? b.texts : []).map(t => String(t).trim()).filter(t => t && t.length <= 100).slice(0, 40);
+      if (!texts.length) throw Error('朗读内容无效');
+      return { voice: '设备自带语音', browser: true, saved: texts.map(t => ({ text: t, name: t.replace(/[\\/:*"<>|\x00-\x1f]/g, '') + '.tts' })) };
+    },
     'POST /api/exam-scores': b => examScores(b),
     'POST /api/open-url': b => { window.open(b.url, '_blank', 'noopener'); return { ok: true }; },
   };

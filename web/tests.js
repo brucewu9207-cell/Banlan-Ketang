@@ -272,7 +272,7 @@
       let n = 0;
       picks.forEach((p, i) => { const x = r.saved.find(y => y.text === p.text); if (!x) return; n++;
         cur.listen.items.push({ id: 'a' + Date.now().toString(36) + i, audio: x.name, ref: p.ref, ...(p.kind ? { kind: p.kind } : {}), tts: true }); });
-      dirty = true; setMessage(`已用「${r.voice}」生成 ${n} 段录音并自动配对。请试听，不要的点「移除」。`);
+      dirty = true; setMessage(r.browser ? `已标好 ${n} 个朗读项：学生答题时，由他的手机或电脑自带的中文语音朗读。可以点「🔊 朗读」试听，不要的点「移除」。` : `已用「${r.voice}」生成 ${n} 段录音并自动配对。请试听，不要的点「移除」。`);  // ★ 线上版：浏览器自带语音
     } catch (e) { setMessage('自动朗读：' + e.message, true); }
     busy = false; paint();
   }
@@ -599,7 +599,7 @@
       if (!exam.paper.sections.some(s => s.items.length)) throw Error('试卷没有题目。');
       const missing = (exam.paper.sections.find(s => s.key === 'write') || { items: [] }).items.filter(i => i.type === 'write' && [...i.word].some(ch => !i.strokes[ch]));
       const names = cur.kind === 'paper' ? (cur.paper.listen.audio ? [cur.paper.listen.audio] : []) : [...new Set(cur.listen.items.filter(x => x.ref).map(x => x.audio))];  // ★ 原卷 PDF：一段整的听力录音
-      for (const [i, name] of names.entries()) {
+      for (const [i, name] of names.filter(n => !/\.tts$/.test(n)).entries()) {  // ★ 朗读项（.tts）没有录音文件，不用传
         setMessage(`正在上传听力录音 ${i + 1}/${names.length}…`); paint();
         const r = await fetch(`/test-audio?id=${encodeURIComponent(cur.id)}&name=${encodeURIComponent(name)}`);
         if (!r.ok) throw Error(`找不到录音「${name}」，请在听力部分重新上传。`);
