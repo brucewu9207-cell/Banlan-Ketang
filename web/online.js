@@ -6,6 +6,7 @@
 (function () {
   'use strict';
   const API = new URLSearchParams(location.search).get('api') || 'https://banlan-api.bruce-wu9207.workers.dev';
+  const NATIVE_EARLY = !!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.local);  // 在 Mac App 里
   const rawFetch = window.fetch.bind(window);
   const LS = {
     get(k, d = null) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
@@ -1061,6 +1062,48 @@
       draw();
     });
   }
+  // ─── 课堂歌曲（浏览器里）：老师选一次电脑上的「歌曲」文件夹，Chrome 记住；视频不上传 ───
+  const SONG_EXT = /\.(mp4|m4v|webm|mov)$/i;
+  let songFiles = null;  // 不能记住文件夹的浏览器（Safari）：这次选的文件
+  function songDB(mode, fn) {
+    return new Promise((ok, bad) => { const req = indexedDB.open('kt-songs', 1); req.onupgradeneeded = () => req.result.createObjectStore('h'); req.onerror = () => bad(req.error);
+      req.onsuccess = () => { const r = fn(req.result.transaction('h', mode).objectStore('h')); r.onsuccess = () => ok(r.result); r.onerror = () => bad(r.error); }; });
+  }
+  async function songFolder(ask) {
+    const h = await songDB('readonly', st => st.get('folder')).catch(() => null); if (!h) return null;
+    let p = await h.queryPermission({ mode: 'read' }).catch(() => 'denied');
+    if (p !== 'granted' && ask) p = await h.requestPermission({ mode: 'read' }).catch(() => 'denied');
+    return p === 'granted' ? h : null;
+  }
+  async function browserSongs() {
+    if (songFiles) return { songs: [...songFiles.values()].map(f => ({ name: f.name, title: f.name.replace(/\.[^.]+$/, ''), size: f.size })).sort((a, b) => a.title.localeCompare(b.title, 'zh')), folder: '', pick: true };
+    const h = await songFolder(true);
+    if (!h) return { songs: [], folder: '', pick: true };
+    const songs = [];
+    for await (const [name, e] of h.entries()) if (e.kind === 'file' && SONG_EXT.test(name)) { const f = await e.getFile(); songs.push({ name, title: name.replace(/\.[^.]+$/, ''), size: f.size }); }
+    songs.sort((a, b) => a.title.localeCompare(b.title, 'zh'));
+    return { songs, folder: h.name, pick: true };
+  }
+  window.ktPickSongs = async () => {
+    if (window.showDirectoryPicker) {
+      const h = await window.showDirectoryPicker({ id: 'kt-songs', mode: 'read' });
+      await songDB('readwrite', st => st.put(h, 'folder')); songFiles = null; return true;
+    }
+    return new Promise(ok => {  // Safari 等：选视频文件（这次有效）
+      const inp = document.createElement('input'); inp.type = 'file'; inp.multiple = true; inp.accept = 'video/*';
+      inp.onchange = () => { songFiles = new Map([...inp.files].filter(f => SONG_EXT.test(f.name)).map(f => [f.name, f])); ok(true); }; inp.click();
+    });
+  };
+  if (!NATIVE_EARLY) {
+    const urls = new Map();
+    window.ktSongSrc = async song => {
+      if (urls.has(song.name)) return urls.get(song.name);
+      let file = songFiles && songFiles.get(song.name);
+      if (!file) { const h = await songFolder(true); if (!h) throw Error('请先选择歌曲文件夹'); file = await (await h.getFileHandle(song.name)).getFile(); }
+      const u = URL.createObjectURL(file); urls.set(song.name, u); return u;
+    };
+  }
+
   // ─── 自动识别人脸 + 白底头像（浏览器里做，照片不上传）：和 Mac 版 FaceCrop 一样返回 {face:[x,y,w,h]（0~1，左上为原点）, image: 白底图} ───
   const MP = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
   let mpTools = null;
@@ -1273,7 +1316,7 @@
     'POST /api/groups': b => { const c = byName(b.class); if (!c) throw Error('未知班级'); putDoc('groups:' + c.id, b.groups || [], '固定分组'); return { ok: true }; },
     'POST /api/student': b => manageStudent(b),
     'POST /api/create-class': b => createClass(b),
-    'GET /api/songs': () => ({ songs: [], folder: '' }),
+    'GET /api/songs': () => browserSongs(),
     'GET /api/banlan-link': () => ({ username: me ? me.username : '', token: token || '', classes: (M.docs.banlanlink || {}).classes || {} }),
     'POST /api/banlan-link': b => { putDoc('banlanlink', { classes: b.classes || {} }, '斑斓班级码'); return { saved: true }; },
     'GET /api/strokes': async q => {  // ★ 笔顺数据：和 Mac 版同一份 hsk.json（第一次用时下载，之后浏览器缓存）
