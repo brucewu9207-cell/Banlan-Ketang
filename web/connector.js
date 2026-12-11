@@ -74,7 +74,7 @@ window.niceConfirm=(text,opts={})=>new Promise(resolve=>{
   }catch(e){}
   // Preserve any existing browser board; add a separate linked class if necessary.
   config.classes.forEach(source => {
-    const classKey=value=>String(value||'').toUpperCase().replace(/[^0-9A-Z]/g,'');
+    const classKey=value=>String(value||'').toUpperCase().replace(/[^\p{L}\p{N}]/gu,'');  // ★ 保留中文等字母，「9G4·标准版」不会和「9G4」混成一个
     let c = data.classes.find(x => classKey(x.excelClass||x.name) === classKey(source.name));
     if (!c) {
       c = {name:source.name, excelClass:source.name, roster:[],scores:[],hist:[]};
@@ -109,6 +109,9 @@ window.niceConfirm=(text,opts={})=>new Promise(resolve=>{
       localStorage.setItem(resetKey0909,'done');
     }
   });
+  // ★ 线上版：服务器上已经没有的班（删除、撤销新学期等）从本机列表里去掉
+  if(window.kt){const names=new Set(config.classes.map(x=>x.name)),activeName=data.classes[data.active]?.excelClass;
+    data.classes=data.classes.filter(c=>names.has(c.excelClass||c.name));const k=data.classes.findIndex(c=>c.excelClass===activeName);data.active=k>=0?k:0;}
   if (!data.classes.length) {
     editingNew=true;
     $('delCls').style.display='none';
