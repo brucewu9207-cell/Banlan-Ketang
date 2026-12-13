@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>斑斓课堂 · 使用说明</title>
+<title>斑斓课堂·星星榜 · 使用说明</title>
 <style>
   :root { --green: #28643d; --line: #d5e2d5; --ink: #1f2b24; --muted: #5d6b62; }
   * { box-sizing: border-box; }
@@ -26,34 +26,45 @@
 </head>
 <body>
 <header>
-  <h1>斑斓课堂 · 使用说明</h1>
-  <p>课堂星星榜线上版：点名、加星、课堂记录、单元测试、PBL、期末汇总，在任何设备上都能用。 <a class="back" href="/">← 回到斑斓课堂</a></p>
+  <h1>斑斓课堂·星星榜 · 使用说明</h1>
+  <p>点名、加星、课堂记录、单元测试、PBL、期末汇总，手机、平板、电脑都能用，没网也能点名。 <a class="back" href="/">← 回到斑斓课堂</a></p>
 </header>
 <main>
 <nav>
-  <a href="#login">登录</a><a href="#class">建班</a><a href="#lesson">每节课</a><a href="#card">学生卡片</a><a href="#tools">顶部按钮</a>
-  <a href="#records">总表</a><a href="#tests">在线测试</a><a href="#scheme">评分方案</a><a href="#move">换班</a><a href="#term">新学期</a><a href="#offline">断网</a><a href="#help">问题与反馈</a>
+  <a href="#login">登录</a><a href="#app">装成 App</a><a href="#class">建班</a><a href="#lesson">每节课</a><a href="#card">学生卡片</a><a href="#photo">学生照片</a><a href="#tools">顶部按钮</a>
+  <a href="#records">总表</a><a href="#excel">下载 Excel</a><a href="#tests">在线测试</a><a href="#scheme">评分方案</a><a href="#move">换班</a><a href="#term">新学期</a><a href="#offline">没网时</a><a href="#help">问题与反馈</a>
 </nav>
 
 <section id="login">
   <h2>1. 登录</h2>
   <ul>
     <li>打开 <b>banlan-ketang.vercel.app</b>，用<b>斑斓老师账号</b>登录（和斑斓汉字是同一个账号）。还没有账号的，先到斑斓汉字老师端注册。</li>
-    <li>顶部最左边的 <span class="btn">👤</span> 是账号按钮：在这里看使用说明、提反馈、退出登录。</li>
+    <li>顶部最左边的 <span class="btn">👤</span> 是账号按钮：使用说明、装成 App、提反馈、退出登录都在这里。</li>
     <li>忘记密码：请联系管理员重置，会拿到一个临时密码。</li>
   </ul>
-  <p class="tip">请把 banlan-ketang.vercel.app 存成书签，手机、平板、电脑都能用同一个账号。</p>
+  <p class="warn">只用 <b>banlan-ketang.vercel.app</b> 这个网址。别的长网址（banlan-ketang-xxxx…vercel.app）是旧版本的快照，不会更新。</p>
+</section>
+
+<section id="app">
+  <h2>2. 装成 App</h2>
+  <ul>
+    <li>装好后桌面（或手机主屏幕）上会有<b>墨绿底金星</b>的「斑斓课堂·星星榜」图标，点开就是全屏的星星榜，不用再开浏览器、输网址。数据和网页版是同一份；网页更新后，App 打开就是最新版。</li>
+    <li><b>Chrome / Edge（电脑、安卓）</b>：登录后会弹出「把斑斓课堂装成 App」，点 <span class="btn">安装</span>。没弹出来就点 <span class="btn">👤</span> → <span class="btn">📲 装成 App</span>，或地址栏右边的安装图标。</li>
+    <li><b>iPhone / iPad</b>：用 Safari 打开网址 → 下方「分享」按钮 → <b>添加到主屏幕</b>。</li>
+    <li><b>Mac 的 Safari</b>：右上角「分享」按钮（或菜单栏「文件」）→ <b>添加到程序坞</b>。</li>
+  </ul>
+  <p class="tip">装好的 App 第一次打开要再登录一次。</p>
 </section>
 
 <section id="class">
-  <h2>2. 建班和名单</h2>
+  <h2>3. 建班和名单</h2>
   <ul>
     <li>点顶部班级下拉菜单，选 <span class="btn">＋ 新建班级…</span>。</li>
     <li>填<b>班级名称</b>，再选<b>评分方案</b>：一般选「项目组标准版」；自己有个性化方案的可以选自己的。建班后也能换（见「评分方案」）。</li>
     <li>名单有两种放法：
       <ul>
         <li><b>粘贴</b>：一行一个学生姓名。</li>
-        <li><b>导入名单</b>：选学校导出的 xlsx、Word（docx）、CSV 或文本文件。有「学号 / ID / ESIS」列时会自动配上学号，请核对后再保存。图片、PDF 和旧版 xls 请先另存为 xlsx，或直接粘贴。</li>
+        <li><b>导入名单</b>：选学校导出的 xlsx、Word（docx）、CSV、文本文件，也可以选 <b>PDF 或名单照片</b>（拍清楚、拍正）。有「学号 / ID / ESIS」列时会自动配上学号。照片和扫描件是自动识别的，<b>请逐个核对姓名和学号</b>再保存。旧版 xls 请先另存为 xlsx。</li>
       </ul>
     </li>
     <li>学号最好和斑斓里的学号一致，在线测试的成绩才能对上。</li>
@@ -61,7 +72,7 @@
 </section>
 
 <section id="lesson">
-  <h2>3. 每节课怎么用</h2>
+  <h2>4. 每节课怎么用</h2>
   <ol>
     <li>选班级，再在 <span class="btn">选择周次/课次</span> 里选这节课（已经保存过的课会标「已保存」），确认日期。</li>
     <li><b>点名</b>：卡片默认是「出勤」，只要把缺勤、迟到、未进班的学生改过来，然后点 <span class="btn">保存出勤</span>。</li>
@@ -72,7 +83,7 @@
 </section>
 
 <section id="card">
-  <h2>4. 学生卡片</h2>
+  <h2>5. 学生卡片</h2>
   <ul>
     <li>右上角字母是学生<b>现在的等级</b>（按班级的评分方案算，没录的分按 0 算，所以学期中间大多偏低）。</li>
     <li>右侧一列从上到下：<b>总星数</b> → <b>作业本</b>（完成课堂作业）→ <b>换班</b> → <b>警告</b>。</li>
@@ -81,21 +92,50 @@
   </ul>
 </section>
 
+<section id="photo">
+  <h2>6. 学生照片</h2>
+  <h3>给一个学生放照片</h3>
+  <ul>
+    <li>点卡片上的照片位置（📷＋），可以：
+      <ul>
+        <li><b>选择文件</b>：选一张已有的照片。</li>
+        <li><span class="btn">📱 手机拍照</span>：电脑上会出现一个二维码，用手机扫码拍照，照片自动出现在电脑上。<b>不用连同一个 Wi-Fi</b>，可以连拍；二维码 10 分钟有效。在电脑上打开这个拍照页，会直接用电脑摄像头。</li>
+      </ul>
+    </li>
+    <li>照片会<b>自动找到脸、居中裁好、背景换成白色</b>（第一次用时会下载识别工具，稍等几秒）。找不到脸时可以展开「手动微调」自己调。确认后点 <span class="btn">保存照片</span>。</li>
+    <li>识别在你的设备上完成，照片不会传到别的地方。</li>
+  </ul>
+  <h3>全班一起拍：📸 全班扫码自拍</h3>
+  <ol>
+    <li><span class="btn">课堂工具</span> → <span class="btn">📸 全班扫码自拍</span>，会出现一个大二维码（点一下二维码可以全屏，方便投屏）。</li>
+    <li>学生用自己的手机或电脑扫码 → 在名单里点<b>自己的名字</b> → 设了斑斓密码的学生要输<b>斑斓密码</b>（没设密码的不用输）→ 把脸放进圆圈里自拍 → 交给老师。</li>
+    <li>照片几秒内出现在你的窗口里，每张下面三个按钮：<span class="btn">保存</span>（放到他的卡片上）、<span class="btn">重拍</span>（让他再拍一次）、<span class="btn">不是他</span>（有人冒名，名字重新开放，冒名那台设备不能再拍）。也可以 <span class="btn">全部保存</span>。</li>
+    <li>拍完点 <span class="btn">结束拍照</span>（二维码立刻失效；不点的话 40 分钟后自动失效）。</li>
+  </ol>
+  <p class="tip">防冒名：一个名字拍过就锁住，别人不能再拍；一台手机或电脑只能拍一个名字；密码连错 5 次锁住这个名字，你可以点「解锁」。标着「⚠️ 未设斑斓密码」的照片请看清是不是本人。</p>
+</section>
+
 <section id="tools">
-  <h2>5. 顶部按钮</h2>
+  <h2>7. 顶部按钮</h2>
   <ul>
     <li><span class="btn">全班 +⭐</span> 给全班每人加一颗星。</li>
     <li><span class="btn">今日出勤</span> 看今天各班的出勤，方便录进学校系统。</li>
     <li><span class="btn">外出卡</span> 学生出教室时登记，回来再点一下。</li>
     <li><span class="btn">课程进度</span> 记这节课讲到哪里、下节课计划；这节没上课时在这里标「未授课」。</li>
     <li><span class="btn">锁定大屏</span> 投屏时锁住，学生不能乱点。</li>
-    <li><span class="btn">课堂工具</span> 计时、分组等课堂小工具。</li>
+    <li><span class="btn">课堂工具</span> 计时、分组、歌曲、全班扫码自拍等课堂小工具。</li>
     <li><span class="btn">重置</span> 清空本班所有星星和警告，从头开始（会先确认）。</li>
+  </ul>
+  <h3>课堂歌曲</h3>
+  <ul>
+    <li>第一次用：<span class="btn">课堂工具</span> → <span class="btn">🎵 歌曲</span> → <span class="btn">📁 选择歌曲文件夹…</span>，选电脑上放歌曲视频（MP4）的文件夹。Chrome / Edge 会记住，以后打开直接播放；如果问「允许读取吗」，点允许。</li>
+    <li>视频直接从你的电脑播放，不上传、不耗流量。换文件夹：歌曲列表右上角 <span class="btn">📁 换歌曲文件夹</span>。</li>
+    <li>Safari 记不住文件夹，每次要重新选一下视频。</li>
   </ul>
 </section>
 
 <section id="records">
-  <h2>6. 总表（学期记录）</h2>
+  <h2>8. 总表（学期记录）</h2>
   <ul>
     <li><b>班级与名单</b>：学校、老师、学生名单、学号、备注（SEN 写在这里）、转入日期。</li>
     <li><b>课堂记录</b>：每节课的出勤、参与和备注，可以逐格修改。</li>
@@ -107,17 +147,31 @@
   <p class="tip">改完记得点右下角 <span class="btn">保存</span>。</p>
 </section>
 
-<section id="tests">
-  <h2>7. 在线测试</h2>
+<section id="excel">
+  <h2>9. 下载 Excel</h2>
   <ul>
-    <li>顶部 <span class="btn">在线测试</span>：导入试卷（生成器的 JSON 或 PDF）、校对答案、发布给班级，学生用斑斓账号登录作答。</li>
+    <li>在 <b>总表</b> 顶部点 <span class="btn">⬇️ 下载 Excel</span>，下载的是当前选的班，用的是项目组的「课堂记录与成绩跟踪表」模板（8 个工作表）。</li>
+    <li>Chrome / Edge 会先问<b>存到哪个文件夹</b>，下次会记住。</li>
+    <li>里面有：名单、课堂记录（出勤、星星或 Excellent/Normal/Poor、警告和备注）、单元测评、PBL、期末汇总、学生报告。</li>
+    <li>用项目组标准版的班，期末汇总由 Excel 公式计算；用其他方案的班，期末汇总直接写入斑斓课堂算好的分数，和网页上看到的一样。</li>
+  </ul>
+  <p class="warn">Excel 模板只有 22 节课；第 23–24 节只在斑斓课堂里，不在 Excel 里。</p>
+</section>
+
+<section id="tests">
+  <h2>10. 在线测试</h2>
+  <ul>
+    <li>顶部 <span class="btn">在线测试</span>：导入试卷（生成器的 JSON 或 PDF）、校对答案、发布给班级，学生用斑斓账号登录作答。PDF 是扫描件或照片也可以，会自动识别文字（第一次稍慢），<b>请核对识别出来的题目</b>。</li>
+    <li><b>听力录音</b>：上传的录音会存到云端，换一台电脑也能试听、发布。</li>
+    <li><b>自动朗读</b>：网页版用的是<b>设备自带的中文语音</b>：词语和句子标成「朗读项」（旁边有 <span class="btn">🔊 朗读</span> 可以试听），学生答题时由他自己的手机或电脑当场读出来。不同设备声音不一样；没有中文语音的设备会提示学生换设备。</li>
     <li>学生交卷后，在这里拉取成绩，填进单元测试；说和书写有参考分，老师听录音、看字后确认。</li>
     <li>每个测试最多做两次，各项取最高分。</li>
   </ul>
+  <p class="warn">朗读项的文字会放在学生的页面里，懂电脑的学生有可能看到。重要的听力考试，请上传真人录音。</p>
 </section>
 
 <section id="scheme">
-  <h2>8. 评分方案</h2>
+  <h2>11. 评分方案</h2>
   <ul>
     <li>在 <b>总表</b> 顶部点 <span class="btn">评分方案…</span>。</li>
     <li><b>各班用的方案</b>：给班级换方案前，先点「预览并更换」，会列出哪些学生的总分或等级会变。</li>
@@ -128,7 +182,7 @@
 </section>
 
 <section id="move">
-  <h2>9. 学生换班</h2>
+  <h2>12. 学生换班</h2>
   <ul>
     <li>先选一个课次，再点学生卡片上的 <span class="btn">换班</span>，选新班（只能换到同年级），确认。</li>
     <li>课堂记录按「第几次上课」搬过去，测试和 PBL 分数全部带走；原班里这个学生标【已移出】，记录保留。</li>
@@ -138,7 +192,7 @@
 </section>
 
 <section id="term">
-  <h2>10. 新学期</h2>
+  <h2>13. 新学期</h2>
   <ul>
     <li>学期结束后，在点名页顶部的学期选择里选 <span class="btn">T2 · 开始新学期</span>，确认后：名单带到新学期（已移出的不带），SEN 备注保留；星星、记录、分数、分组、分层都从零开始。</li>
     <li>旧学期会存档：在学期选择里选回 T1 可以看，但不能改。</li>
@@ -147,16 +201,17 @@
 </section>
 
 <section id="offline">
-  <h2>11. 网络不好的时候</h2>
+  <h2>14. 没网、网络不好的时候</h2>
   <ul>
-    <li>加星、点名先存在这台设备上，网络恢复后自动上传；没上传完之前不要退出登录。</li>
-    <li>换班、开始新学期、换评分方案需要联网，没上传完的记录要先上传。</li>
+    <li><b>没网也能打开</b>：只要这台设备以前打开过斑斓课堂，没网时照样能打开（顶部提示「离线中」），显示的是这台设备上保存的数据。</li>
+    <li>点名、加星、警告先存在这台设备上，右下角显示「N 条待上传」，联网后自动上传。<b>没上传完之前不要退出登录</b>。</li>
+    <li>没网时不能用：下载 Excel、识别照片和文字、全班扫码自拍、手机拍照、换班、开始新学期、换评分方案。</li>
     <li>如果弹出「今天的免费用量用完了」，记录会留在设备上，第二天自动补传。</li>
   </ul>
 </section>
 
 <section id="help">
-  <h2>12. 遇到问题</h2>
+  <h2>15. 遇到问题</h2>
   <ul>
     <li>点左上角 <span class="btn">👤</span> → <span class="btn">反馈问题 / 建议</span>，写下发生了什么（哪个班、哪一节、点了什么），会自动带上你现在所在的班和页面。</li>
     <li>管理员会看到所有老师的反馈，处理后标记「已处理」。</li>
