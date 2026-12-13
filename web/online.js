@@ -1438,8 +1438,8 @@
         ['att', 'part', 'ls', 'read', 'write', 'process', 'outcome'].forEach((k, j) => setCell(F, colL(3 + j) + r, x[k] ?? '', { force: true }));
         setCell(F, 'J' + r, x.total ?? '', { force: true }); setCell(F, 'K' + r, x.grade || '', { force: true }); }
     }
-    for (const n of [2, 3, 4, 5, 6]) zip.file(`xl/worksheets/sheet${n}.xml`, S.serializeToString(docs[n]));
-    zip.forEach((path, f) => { if (f.dir) zip.remove(path); });
+    for (const n of [2, 3, 4, 5, 6]) zip.file(`xl/worksheets/sheet${n}.xml`, S.serializeToString(docs[n]), { createFolders: false });
+    for (const path of Object.keys(zip.files)) if (zip.files[path].dir) delete zip.files[path];  // 只删文件夹条目本身（zip.remove 会连里面的文件一起删）
     const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
     return { blob, name: `${d.class.name}_课堂记录与成绩跟踪表_${new Date().toISOString().slice(0, 10)}.xlsx`, custom, schemeName: d.scheme && d.scheme.name };
   }
