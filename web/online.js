@@ -1507,7 +1507,7 @@
     if (!r.ok) return { error: r.offline ? '查看密码需要联网。' : (r.data.error || '没有读到') };
     return (pwdCache[c.name] = { at: Date.now(), banlan: r.data.banlan, students: r.data.students });
   }
-  let pwdShowAll = false;
+  let pwdShowAll = false, ktShowMoved = false;
   const smallBtn = 'border:1px solid #b7c8ba;background:#fff;border-radius:6px;cursor:pointer;padding:1px 7px;font-size:13px;margin:0;white-space:nowrap';
   async function pwdGenerate(c, payload, confirmText) {
     if (!await popup('学生斑斓密码', confirmText, [['取消', false], ['确定', true]])) return;
@@ -1522,6 +1522,15 @@
     const t = document.querySelector('.records-roster-table'); if (!t || !M.boot) return;
     if (t.dataset.pwdcol && !force) return;
     t.dataset.pwdcol = '1';
+    t.classList.add('kt-pwdcols');
+    if (!document.getElementById('kt-pwdcols-css')) {  // 多了一列：原来按第几列定的宽度往后挪一列
+      const st = document.createElement('style'); st.id = 'kt-pwdcols-css';
+      st.textContent = `.records-roster-table.kt-pwdcols td:nth-child(4){width:auto;padding-right:14px}
+        .records-roster-table.kt-pwdcols td:nth-child(5){width:320px}
+        .records-roster-table.kt-pwdcols td:nth-child(5) input{width:100%}
+        .records-roster-table.kt-pwdcols td:nth-child(6) input{width:150px;min-width:0}`;
+      document.head.append(st);
+    }
     const name = (document.getElementById('recordsClass') || {}).value, c = byName(name);
     const hr = t.querySelector('thead tr') || t.rows[0]; if (!hr) return;
     let th = hr.querySelector('[data-pwdth]');
@@ -1532,6 +1541,7 @@
     rows.forEach(r => { if (!r.querySelector('[data-pwdtd]')) { const td = document.createElement('td'); td.dataset.pwdtd = '1'; td.style.cssText = 'white-space:nowrap;font-size:14px;color:#999'; r.cells[2].after(td); } });
     const l = c && !window.classroomTermView ? await pwdList(c, force) : { error: '存档学期' };
     const shown = [];  // 名单里出现、有初始密码的学生
+    let movedN = 0;
     const none = [], unknown = [];
     rows.forEach(r => {
       const td = r.querySelector('[data-pwdtd]'); if (!td) return;
@@ -1539,7 +1549,9 @@
       const nm = String((r.cells[1].querySelector('input') || {}).value || '').trim();
       td.innerHTML = ''; td.style.color = '#999'; td.title = '';
       const moved = [...r.querySelectorAll('input')].some(x => String(x.value || '').includes('【已移出】'));
-      if (!code || !nm || moved) return;  // 已移出这个班的学生：不显示
+      r.style.display = moved && !ktShowMoved ? 'none' : '';  // 已移出这个班的学生：名单里先藏起来
+      if (moved) movedN++;
+      if (!code || !nm || moved) return;
       const box = document.createElement('div');  // 方框，和旁边的输入框一样
       box.style.cssText = 'display:inline-flex;align-items:center;gap:4px;min-width:150px;padding:0 8px;box-sizing:border-box';
       if (inp) {  // 和学号输入框一样高、一样的框
@@ -1567,6 +1579,16 @@
       b.onclick = () => set(v.textContent.startsWith('•'));
       put(v, b, again);
     });
+    // 已移出的学生藏起来了：名单下面一行小字，可以打开看（要「撤回移出」时用）
+    let mb = t.parentElement.querySelector('[data-movedbar]');
+    if (!mb) { mb = document.createElement('div'); mb.dataset.movedbar = '1'; mb.style.cssText = 'margin:8px 0;font-size:13px;color:#789'; t.after(mb); }
+    mb.innerHTML = '';
+    if (movedN) {
+      const a = document.createElement('a'); a.href = '#'; a.style.color = '#567';
+      a.textContent = ktShowMoved ? `收起已移出的 ${movedN} 个学生` : `已移出这个班的学生 ${movedN} 人（点这里显示，可以撤回移出）`;
+      a.onclick = e => { e.preventDefault(); ktShowMoved = !ktShowMoved; t.dataset.pwdcol = ''; markRoster(false); };
+      mb.append(a);
+    }
     if (l.error) return;
     // 表头的按钮
     const wrap = th.querySelector('[data-pwdbtns]');
