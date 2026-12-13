@@ -1515,11 +1515,16 @@
     ktModal('🔑 学生斑斓密码 · ' + c.name, (body, close) => {
       const draw = ({ students, banlan }) => {
         const none = students.filter(s => s.inBanlan && !s.hasPassword), has = students.filter(s => s.hasPassword), out = students.filter(s => !s.inBanlan);
-        const known = students.filter(s => s.initial);
+        const known = students.filter(s => s.initial), unknown = students.filter(s => s.hasPassword && !s.initial);
         body.innerHTML = `<p style="margin:0 0 8px">斑斓班级码 <b>${esc(banlan)}</b>：已设密码 <b>${has.length}</b> 人（其中 ${known.length} 人还在用初始密码），<b style="color:${none.length ? '#a52b20' : 'inherit'}">没设密码 ${none.length} 人</b>${out.length ? `，斑斓名单里没有 ${out.length} 人` : ''}。</p>
           <p style="margin:0 0 10px;color:#567;font-size:14px">生成后：学生登录斑斓（练字、在线测试）、全班扫码自拍都要输这个密码。初始密码会显示在名单的「初始密码」列（默认遮住，点 👁 才看得到）；学生自己改了密码以后，那一格就变成「看不到」。</p>
           <div data-fresh></div>
           ${none.length ? `<button data-gen style="${goCss}">🎲 给没设密码的 ${none.length} 人生成初始密码</button>` : '<p style="font-weight:700;margin:4px 0">✅ 这个班的学生都设了密码。</p>'}
+          ${unknown.length ? `<button data-bulkbtn style="${btnCss}">🔄 重设看不到初始密码的 ${unknown.length} 人…</button>` : ''}
+          <div data-bulk hidden style="border:1px solid #c27b12;background:#fff6e8;border-radius:12px;padding:10px 14px;margin:8px 0">
+            <p style="margin:0 0 6px">勾选的学生会换成新的初始密码，旧密码马上失效，新密码会显示在名单里。<b>学生自己设的密码也会被换掉</b>，不想换的请取消勾选。</p>
+            <div style="max-height:200px;overflow:auto;font-size:14px">${unknown.map(s => `<label style="display:block"><input type="checkbox" data-bcode="${esc(s.code)}" checked> ${esc(s.name)}　${esc(s.code)}</label>`).join('')}</div>
+            <button data-bulkgo style="${goCss}">重设勾选的学生</button></div>
           ${known.length ? `<button data-printall style="${btnCss}">🖨️ 打印密码条（还在用初始密码的 ${known.length} 人）</button>` : ''}
           <table style="width:100%;border-collapse:collapse;margin-top:10px;font-size:14px"><thead><tr style="text-align:left;border-bottom:1px solid #cdd"><th style="padding:4px">姓名</th><th>学号</th><th>斑斓密码</th><th></th></tr></thead><tbody>
           ${students.map(s => `<tr style="border-bottom:1px solid #eef"><td style="padding:4px">${esc(s.name)}</td><td>${esc(s.code || '—')}</td>
@@ -1536,6 +1541,16 @@
           if (!await popup('生成初始密码', `给 ${c.name} 班没设密码的 ${none.length} 个学生生成初始密码？\n生成后马上生效，学生登录就要输密码了。最好在上课时生成、当场发。`, [['取消', false], ['生成', true]])) return;
           gen.disabled = true; gen.textContent = '正在生成…';
           await run({ classId: c.id });
+        };
+        const bb = body.querySelector('[data-bulkbtn]');
+        if (bb) bb.onclick = () => { const d = body.querySelector('[data-bulk]'); d.hidden = !d.hidden; };
+        const bg = body.querySelector('[data-bulkgo]');
+        if (bg) bg.onclick = async () => {
+          const codes = [...body.querySelectorAll('[data-bcode]:checked')].map(x => x.dataset.bcode);
+          if (!codes.length) return popup('重设', '没有勾选学生。');
+          if (!await popup('重设密码', `给 ${codes.length} 个学生换新的初始密码？旧密码马上失效。`, [['取消', false], ['重设', true]])) return;
+          bg.disabled = true; bg.textContent = '正在重设…';
+          await run({ classId: c.id, codes });
         };
         const pa = body.querySelector('[data-printall]');
         if (pa) pa.onclick = () => printSlips(banlan, known.map(s => ({ name: s.name, code: s.code, password: s.initial })));
