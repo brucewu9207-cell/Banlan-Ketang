@@ -1517,13 +1517,13 @@
         const none = students.filter(s => s.inBanlan && !s.hasPassword), has = students.filter(s => s.hasPassword), out = students.filter(s => !s.inBanlan);
         const known = students.filter(s => s.initial);
         body.innerHTML = `<p style="margin:0 0 8px">斑斓班级码 <b>${esc(banlan)}</b>：已设密码 <b>${has.length}</b> 人（其中 ${known.length} 人还在用初始密码），<b style="color:${none.length ? '#a52b20' : 'inherit'}">没设密码 ${none.length} 人</b>${out.length ? `，斑斓名单里没有 ${out.length} 人` : ''}。</p>
-          <p style="margin:0 0 10px;color:#567;font-size:14px">生成后：学生登录斑斓（练字、在线测试）、全班扫码自拍都要输这个密码。初始密码会显示在名单的「初始密码」列（默认遮住，点 👁 才看得到）；学生自己改了密码以后，那一格就变成「学生已改」。</p>
+          <p style="margin:0 0 10px;color:#567;font-size:14px">生成后：学生登录斑斓（练字、在线测试）、全班扫码自拍都要输这个密码。初始密码会显示在名单的「初始密码」列（默认遮住，点 👁 才看得到）；学生自己改了密码以后，那一格就变成「看不到」。</p>
           <div data-fresh></div>
           ${none.length ? `<button data-gen style="${goCss}">🎲 给没设密码的 ${none.length} 人生成初始密码</button>` : '<p style="font-weight:700;margin:4px 0">✅ 这个班的学生都设了密码。</p>'}
           ${known.length ? `<button data-printall style="${btnCss}">🖨️ 打印密码条（还在用初始密码的 ${known.length} 人）</button>` : ''}
           <table style="width:100%;border-collapse:collapse;margin-top:10px;font-size:14px"><thead><tr style="text-align:left;border-bottom:1px solid #cdd"><th style="padding:4px">姓名</th><th>学号</th><th>斑斓密码</th><th></th></tr></thead><tbody>
           ${students.map(s => `<tr style="border-bottom:1px solid #eef"><td style="padding:4px">${esc(s.name)}</td><td>${esc(s.code || '—')}</td>
-            <td>${!s.inBanlan ? '<span style="color:#a66">⚠️ 斑斓名单里没有' + (s.code ? '' : '（没有学号）') + '</span>' : s.initial ? '✅ 初始密码' : s.hasPassword ? '✅ 学生自设' : '<span style="color:#a52b20">没设</span>'}</td>
+            <td>${!s.inBanlan ? '<span style="color:#a66">⚠️ 斑斓名单里没有' + (s.code ? '' : '（没有学号）') + '</span>' : s.initial ? '✅ 初始密码' : s.hasPassword ? '✅ 已设（看不到原密码）' : '<span style="color:#a52b20">没设</span>'}</td>
             <td>${s.hasPassword ? `<button data-reset="${esc(s.code)}" data-name="${esc(s.name)}" style="${btnCss};padding:3px 10px;font-size:13px">重设</button>` : ''}</td></tr>`).join('')}</tbody></table>
           ${out.length ? '<p style="color:#567;font-size:13px">「斑斓名单里没有」：学号和斑斓里的对不上，或者还没导入斑斓。请在斑斓汉字里核对学号。</p>' : ''}
           <details style="margin-top:12px;font-size:14px"><summary style="cursor:pointer;color:#567">补存以前生成的密码（以前点过「复制列表」的话）</summary>
@@ -1597,7 +1597,7 @@
       const s = l.students.find(x => x.code === code);
       if (!s || !s.inBanlan) { td.textContent = '斑斓里没有'; td.title = '学号和斑斓名单对不上，或者还没导入斑斓'; return; }
       if (!s.hasPassword) { td.textContent = '没设'; td.style.color = '#a52b20'; td.title = '点名单上方「🔑 学生斑斓密码…」生成'; return; }
-      if (!s.initial) { td.textContent = '学生已改'; td.title = '学生在用自己设的密码，看不到。忘了的话在「🔑 学生斑斓密码…」里重设'; return; }
+      if (!s.initial) { td.textContent = '看不到'; td.title = '学生自己设或改过密码，或者是以前生成、没存下来的。忘了的话在「🔑 学生斑斓密码…」里重设'; return; }
       td.style.color = '#244d32';
       const v = document.createElement('code'); v.textContent = '••••••'; v.style.cssText = 'font-size:15px;letter-spacing:1px;margin-right:6px;display:inline-block;min-width:62px';
       const b = document.createElement('button'); b.type = 'button'; b.textContent = '👁'; b.title = '显示 / 遮住';
