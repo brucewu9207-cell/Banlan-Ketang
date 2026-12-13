@@ -1387,7 +1387,8 @@
   async function exportExcel(c) {
     const JSZip = await jszip(), d = c.d;
     const tpl = await rawFetch('/kt-template.xlsx'); if (!tpl.ok) throw Error('读取 Excel 模板失败');
-    const zip = await JSZip.loadAsync(await tpl.arrayBuffer()), P = new DOMParser(), S = new XMLSerializer(), docs = {};
+    const zip = await JSZip.loadAsync(await tpl.arrayBuffer(), { createFolders: false }),  // ★ 不要文件夹条目：Excel 会把它当成坏掉的部分
+      P = new DOMParser(), S = new XMLSerializer(), docs = {};
     const sheet = async n => docs[n] || (docs[n] = P.parseFromString(await zip.file(`xl/worksheets/sheet${n}.xml`).async('string'), 'application/xml'));
     const [R, C, U, PB, F] = [await sheet(2), await sheet(3), await sheet(4), await sheet(5), await sheet(6)];
     const studs = d.students.slice().sort((a, b) => (a.number || 999) - (b.number || 999) || a.name.localeCompare(b.name)).slice(0, 40);
@@ -1438,6 +1439,7 @@
         setCell(F, 'J' + r, x.total ?? '', { force: true }); setCell(F, 'K' + r, x.grade || '', { force: true }); }
     }
     for (const n of [2, 3, 4, 5, 6]) zip.file(`xl/worksheets/sheet${n}.xml`, S.serializeToString(docs[n]));
+    zip.forEach((path, f) => { if (f.dir) zip.remove(path); });
     const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
     return { blob, name: `${d.class.name}_课堂记录与成绩跟踪表_${new Date().toISOString().slice(0, 10)}.xlsx`, custom, schemeName: d.scheme && d.scheme.name };
   }
