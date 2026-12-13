@@ -1526,7 +1526,7 @@
     const hr = t.querySelector('thead tr') || t.rows[0]; if (!hr) return;
     let th = hr.querySelector('[data-pwdth]');
     if (!th) { th = document.createElement('th'); th.dataset.pwdth = '1'; hr.cells[2].after(th); }
-    th.innerHTML = '<div style="display:flex;align-items:center;gap:10px"><span style="white-space:nowrap">初始密码</span><div data-pwdbtns style="display:flex;flex-direction:column;align-items:flex-start;gap:3px;font-weight:400"></div></div>';
+    th.innerHTML = '<div style="display:flex;align-items:center;gap:6px"><span style="white-space:nowrap">初始密码</span><span data-pwdbtns style="display:inline-flex;align-items:center;gap:2px;font-weight:400"></span></div>';
     const body = t.tBodies[0] || t;
     const rows = [...body.rows].filter(r => r !== hr && r.cells.length >= 3);
     rows.forEach(r => { if (!r.querySelector('[data-pwdtd]')) { const td = document.createElement('td'); td.dataset.pwdtd = '1'; td.style.cssText = 'white-space:nowrap;font-size:14px;color:#999'; r.cells[2].after(td); } });
@@ -1541,7 +1541,11 @@
       const moved = [...r.querySelectorAll('input')].some(x => String(x.value || '').includes('【已移出】'));
       if (!code || !nm || moved) return;  // 已移出这个班的学生：不显示
       const box = document.createElement('div');  // 方框，和旁边的输入框一样
-      box.style.cssText = 'display:inline-flex;align-items:center;gap:4px;min-width:150px;padding:4px 8px;border:1px solid #d7ded5;border-radius:6px;background:#fffdf6;box-sizing:border-box';
+      box.style.cssText = 'display:inline-flex;align-items:center;gap:4px;min-width:150px;padding:0 8px;box-sizing:border-box';
+      if (inp) {  // 和学号输入框一样高、一样的框
+        const cs = getComputedStyle(inp);
+        Object.assign(box.style, { height: inp.offsetHeight + 'px', border: cs.border, borderRadius: cs.borderRadius, background: cs.backgroundColor });
+      }
       td.append(box);
       const put = (...n) => box.append(...n);
       if (l.error) { box.textContent = '—'; td.title = l.error; return; }
@@ -1566,10 +1570,11 @@
     if (l.error) return;
     // 表头的按钮
     const wrap = th.querySelector('[data-pwdbtns]');
-    const add = (label, fn, title) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.title = title || ''; b.style.cssText = smallBtn; b.onclick = fn; wrap.append(b); };
-    if (shown.length) add(pwdShowAll ? '🙈 全部遮住' : '👁 全部显示', () => { pwdShowAll = !pwdShowAll; t.dataset.pwdcol = ''; markRoster(false); });
-    if (shown.length) add('🖨️ 打印密码条', () => printSlips(l.banlan, shown.map(s => ({ name: s.name, code: s.code, password: s.initial }))), '每人一条，沿虚线剪开发给学生');
-    if (none.length) add(`🎲 生成 ${none.length} 人`, () => pwdGenerate(c, { classId: c.id }, `给 ${c.name} 班没设密码的 ${none.length} 个学生生成初始密码？\n生成后马上生效：学生登录斑斓（练字、在线测试）、全班扫码自拍都要输这个密码。`), '给还没有斑斓密码的学生生成初始密码');
+    const add = (label, fn, title) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.title = title || ''; b.setAttribute('aria-label', title || label);
+      b.style.cssText = 'border:0;background:none;cursor:pointer;padding:2px 4px;font-size:17px;line-height:1'; b.onclick = fn; wrap.append(b); };
+    if (shown.length) add(pwdShowAll ? '🙈' : '👁', () => { pwdShowAll = !pwdShowAll; t.dataset.pwdcol = ''; markRoster(false); }, pwdShowAll ? '全部遮住' : '全部显示');
+    if (shown.length) add('🖨️', () => printSlips(l.banlan, shown.map(s => ({ name: s.name, code: s.code, password: s.initial }))), '打印密码条（每人一条，沿虚线剪开发给学生）');
+    if (none.length) add('🎲', () => pwdGenerate(c, { classId: c.id }, `给 ${c.name} 班没设密码的 ${none.length} 个学生生成初始密码？\n生成后马上生效：学生登录斑斓（练字、在线测试）、全班扫码自拍都要输这个密码。`), `给还没设密码的 ${none.length} 个学生生成初始密码`);
   }
   setInterval(() => { const t = document.querySelector('.records-roster-table'); if (t && !t.dataset.pwdcol) markRoster(false).catch(() => { }); }, 1000);
 
