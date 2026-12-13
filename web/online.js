@@ -108,7 +108,7 @@
         const shell = document.createElement('div'); shell.id = 'kt-login';
         shell.style.cssText = 'position:fixed;inset:0;z-index:5000;background:#f4f4f2;display:flex;align-items:center;justify-content:center;padding:24px;font-family:"Segoe UI",system-ui,-apple-system,sans-serif';
         shell.innerHTML = `<form style="width:min(420px,94vw);background:#fff;border:1px solid #d8d8d4;border-radius:12px;padding:30px">
-          <h1 style="font-size:24px;margin:0 0 6px">★ 斑斓课堂 · 课堂星星榜</h1>
+          <h1 style="font-size:24px;margin:0 0 6px">★ 斑斓课堂·星星榜</h1>
           <p style="color:#8a8a84;font-size:14px;line-height:1.6;margin:0 0 18px">用<b>斑斓老师账号</b>登录（和斑斓汉字同一个账号）。</p>
           <label style="display:block;font-size:13px;color:#8a8a84;margin:12px 0 5px">用户名</label>
           <input name="u" autocomplete="username" autocapitalize="off" required style="width:100%;padding:11px;border:1px solid #d8d8d4;border-radius:8px;font-size:15px;box-sizing:border-box">
