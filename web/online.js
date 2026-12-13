@@ -1448,6 +1448,12 @@
       const r = await window.webkit.messageHandlers.local.postMessage({ saveFile: name, b64: await b64of(blob) });
       if (r && r.error) throw Error(r.error); return r && r.path;
     }
+    if (window.showSaveFilePicker) {  // Chrome / Edge：先选存到哪个文件夹（记住上次的位置）
+      let h;
+      try { h = await window.showSaveFilePicker({ id: 'kt-excel', suggestedName: name, types: [{ description: 'Excel', accept: { 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx'] } }] }); }
+      catch (e) { if (e && e.name === 'AbortError') return 'cancelled'; h = null; }
+      if (h) { const w = await h.createWritable(); await w.write(blob); await w.close(); return h.name; }
+    }
     const a = document.createElement('a'), u = URL.createObjectURL(blob); a.href = u; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000);
   }
   window.ktDownloadExcel = async name => {
@@ -1455,7 +1461,7 @@
     const c = await classFor(new URLSearchParams(term ? { class: name, term } : { class: name }));
     if (!c || !c.d) throw Error('这个班的数据还没读完，请稍等再试');
     const out = await exportExcel(c);
-    await saveBlob(out.blob, out.name); return out;
+    out.saved = await saveBlob(out.blob, out.name); return out;
   };
   setInterval(() => {
     const anchor = document.getElementById('kt-schemes-btn');
@@ -1464,7 +1470,7 @@
     b.onclick = async () => {
       const name = (document.getElementById('recordsClass') || {}).value; if (!name) return;
       b.disabled = true; const old = b.textContent; b.textContent = '正在生成…';
-      try { const out = await window.ktDownloadExcel(name); if (out && out.custom) popup('已下载', `「${out.name}」已经下载。\n这个班用的是「${out.schemeName}」，期末汇总里的分数已经按线上算好写进去了，和线上看到的一样。\n名单、课堂记录、单元测评、PBL 都在，第 23–24 节只在线上（Excel 模板只有 22 节）。`); }
+      try { const out = await window.ktDownloadExcel(name); if (out && out.saved === 'cancelled') { b.disabled = false; b.textContent = old; return; } if (out && out.custom) popup('已下载', `「${out.name}」已经保存。\n这个班用的是「${out.schemeName}」，期末汇总里的分数已经按线上算好写进去了，和线上看到的一样。\n名单、课堂记录、单元测评、PBL 都在，第 23–24 节只在线上（Excel 模板只有 22 节）。`); }
       catch (e) { popup('没有下载成', e.message || String(e)); }
       b.disabled = false; b.textContent = old;
     };
