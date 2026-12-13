@@ -1008,11 +1008,68 @@
   }
   const btnCss = 'padding:8px 16px;border-radius:9px;border:1px solid #9ab;background:#fff;cursor:pointer;font-size:15px;margin:4px 6px 4px 0';
   const goCss = 'padding:8px 18px;border-radius:9px;border:0;background:#28643d;color:#fff;cursor:pointer;font-size:15px;margin:4px 6px 4px 0';
+  // ─── ★ 免费用量（只给管理员）：Cloudflare 免费版 KV 每天 1000 次写、10 万次读，UTC 0 点（迪拜 4 点）清零 ───
+  async function usagePanel() {
+    const r = await api('GET', '/api/ketang/usage');
+    if (!r.ok) return popup('免费用量', r.offline ? '需要联网。' : (r.data.error || '没有读到'));
+    const { days, limits, today, teachers } = r.data;
+    const bar = (n, max) => { const p = Math.min(100, Math.round(n / max * 100)); const col = p >= 80 ? '#a52b20' : p >= 50 ? '#c27b12' : '#28643d';
+      return `<div style="display:flex;align-items:center;gap:8px"><div style="flex:1;height:10px;background:#eef2ee;border-radius:5px;overflow:hidden"><div style="width:${p}%;height:100%;background:${col}"></div></div><span style="min-width:110px;font-size:13px">${n} / ${max}（${p}%）</span></div>`; };
+    const t = days.find(d => d.day === today) || { kv: 0, kvr: 0 };
+    ktModal('📈 免费用量（只有你能看）', body => {
+      body.innerHTML = `<p style="margin:0 0 10px;color:#567;font-size:14px">斑斓（练字、测评、斑斓课堂）共用一个 Cloudflare 免费账号。最紧的是 <b>KV 每天 1000 次写入</b>（学生进班、设密码、在线测试交卷、测试录音、换班都会用）。每天迪拜时间早上 4 点清零。用完以后当天斑斓的写入会失败，第二天恢复。${teachers ? `现在有 ${teachers} 位老师建了班。` : ''}</p>
+        <h3 style="margin:8px 0 4px;font-size:16px">今天（UTC ${today}）</h3>
+        <div style="margin:4px 0">KV 写入 ${bar(t.kv, limits.kv)}</div>
+        <div style="margin:4px 0">KV 读取 ${bar(t.kvr, limits.kvr)}</div>
+        <h3 style="margin:14px 0 4px;font-size:16px">最近 30 天</h3>
+        <table style="width:100%;border-collapse:collapse;font-size:14px"><tr style="text-align:left;border-bottom:1px solid #cdd"><th style="padding:3px">日期</th><th>KV 写入</th><th>KV 读取</th></tr>
+        ${days.map(d => `<tr style="border-bottom:1px solid #eef"><td style="padding:3px">${esc(d.day)}</td><td style="color:${d.kv >= limits.kv * .8 ? '#a52b20' : 'inherit'}">${d.kv}</td><td>${d.kvr}</td></tr>`).join('') || '<tr><td colspan="3" style="padding:6px;color:#789">从今天起开始统计。</td></tr>'}</table>
+        <p style="color:#789;font-size:12px;margin-top:8px">从 2026-12-13 开始统计，只数斑斓后台自己的读写。D1（斑斓课堂的数据库）免费额度大得多（每天 10 万行写入），这里不列。</p>`;
+    });
+  }
+  async function usageReminder() {  // 管理员登录后：今天 KV 写入超过 70% 时提醒一次
+    if (!(M.boot && M.boot.teacher && M.boot.teacher.owner)) return;
+    const r = await api('GET', '/api/ketang/usage'); if (!r.ok) return;
+    const t = r.data.days.find(d => d.day === r.data.today); if (!t || t.kv < r.data.limits.kv * 0.7) return;
+    if (LS.get('kt_usage_warned') === r.data.today) return; LS.set('kt_usage_warned', r.data.today);
+    const v = await popup('免费用量快用完了', `今天 KV 已经写了 ${t.kv} 次（免费上限 ${r.data.limits.kv} 次）。\n用完以后当天学生进班、交卷、设密码会失败，迪拜时间明早 4 点恢复。`, [['知道了', null], ['查看', 'go']]);
+    if (v === 'go') usagePanel();
+  }
+  setTimeout(() => usageReminder().catch(() => { }), 8000);
+  setInterval(() => usageReminder().catch(() => { }), 30 * 60000);
+  // ─── ★ 新老师第一次用：还没有班时，「添加班级」页上方显示欢迎和三步；建好第一个班后自动弹一次「怎么用」 ───
+  let ktHadClassesAtStart = null;
+  setInterval(() => {
+    if (!M.boot) return;
+    if (ktHadClassesAtStart === null) { ktHadClassesAtStart = M.classes.length > 0; if (ktHadClassesAtStart) LS.set('kt_guide_seen', 1); }
+    const setup = document.getElementById('setup'), panel = setup && setup.querySelector('.panel');
+    const showing = setup && getComputedStyle(setup).display !== 'none';
+    const w = document.getElementById('kt-welcome');
+    if (!M.classes.length && showing && panel && !w) {
+      const d = document.createElement('div'); d.id = 'kt-welcome';
+      d.style.cssText = 'background:#f3f7f2;border:1px solid #cfe0d2;border-radius:14px;padding:14px 18px;margin:0 0 16px;color:#244d32;line-height:1.65;font-size:15px';
+      d.innerHTML = `<div style="font-size:19px;font-weight:700;margin-bottom:6px">👋 欢迎使用斑斓课堂·星星榜</div>
+        <div>三步就能开始上课：</div>
+        <ol style="margin:6px 0 8px;padding-left:22px">
+          <li><b>填班级名称</b>（比如 9A），选<b>评分方案</b>（一般选「项目组标准版」）</li>
+          <li><b>放名单</b>：点「导入名单」选学校导出的 Excel、Word、PDF 或名单照片；也可以直接粘贴，一行一个名字。有学号的话会自动配上，<b>学号请和斑斓里的一致</b></li>
+          <li>点<b>「保存，开始上课」</b>，就能点名、加星了</li>
+        </ol>
+        <div style="font-size:14px;color:#567">之后可以在顶部的班级菜单里再建别的班。详细用法看 <a href="/guide.html" target="_blank" style="color:#28643d">📖 使用说明</a>；有问题点左上角 👤 →「反馈问题 / 建议」。</div>`;
+      panel.prepend(d);
+    }
+    if (w && M.classes.length) w.remove();
+    // 第一个班建好、回到点名页：弹一次「怎么用」
+    const board = document.getElementById('board'), guide = document.getElementById('guide');
+    if (M.classes.length && !ktHadClassesAtStart && !LS.get('kt_guide_seen') && board && getComputedStyle(board).display !== 'none' && guide) {
+      LS.set('kt_guide_seen', 1); guide.style.display = 'flex';
+    }
+  }, 1000);
   function accountMenu() {
     const owner = !!(M.boot && M.boot.teacher && M.boot.teacher.owner);
     ktModal('斑斓账号：' + (me && me.name || ''), (body, close) => {
       body.innerHTML = `<p style="margin:0 0 12px;color:#567">用户名：${esc(me && me.username)} · 线上数据：${M.classes.length} 个班${Q.list.length ? ` · <b style="color:#a52b20">还有 ${Q.list.length} 条没上传</b>` : ''}</p>
-        <button data-a="guide" style="${btnCss}">📖 使用说明</button>${(NATIVE_EARLY || isStandalone()) ? '' : `<button data-a="install" style="${btnCss}">📲 装成 App</button>`}<button data-a="feedback" style="${btnCss}">💬 反馈问题 / 建议</button>${owner ? `<button data-a="list" style="${btnCss}">📋 查看老师反馈</button>` : `<button data-a="mine" style="${btnCss}">📋 我提过的反馈</button>`}
+        <button data-a="guide" style="${btnCss}">📖 使用说明</button>${(NATIVE_EARLY || isStandalone()) ? '' : `<button data-a="install" style="${btnCss}">📲 装成 App</button>`}<button data-a="feedback" style="${btnCss}">💬 反馈问题 / 建议</button>${owner ? `<button data-a="list" style="${btnCss}">📋 查看老师反馈</button><button data-a="usage" style="${btnCss}">📈 免费用量</button>` : `<button data-a="mine" style="${btnCss}">📋 我提过的反馈</button>`}
         <div style="border-top:1px solid #e3ebe4;margin-top:14px;padding-top:12px"><button data-a="out" style="${btnCss};color:#a52b20">退出登录</button>
         <small style="color:#789">退出后，这台设备上的页面数据会清除；已经上传的记录不受影响。</small></div>`;
       body.onclick = async e => {
@@ -1021,6 +1078,7 @@
         if (a === 'install') { close(); installApp(true); return; }
         if (a === 'feedback') return feedbackForm();
         if (a === 'list' || a === 'mine') return feedbackList();
+        if (a === 'usage') return usagePanel();
         if (a === 'out') {
           close();
           if (Q.list.length && (await popup('还有记录没上传', `还有 ${Q.list.length} 条记录没上传，退出会丢失。确定退出吗？`, [['仍然退出', 'out'], ['取消', null]])) !== 'out') return;

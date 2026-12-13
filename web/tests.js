@@ -589,6 +589,16 @@
   const classCode = () => link && link.classes ? link.classes[ctx.className] : '';
   async function quietSave() { await api('/api/test', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cur) }); dirty = false; await refreshList(); }
   const codeFor = name => link && link.classes ? link.classes[name] : '';
+  // ★ 朗读项（名字 = 文字 + .tts）发给学生前把文字加密成 .ttsx，学生页面里看不到原文，点播放时才解出来
+  function encTts(name) {
+    const k = new TextEncoder().encode('banlan-ketang-tts'), b = new TextEncoder().encode(name.slice(0, -4));
+    let bin = ''; b.forEach((x, i) => { bin += String.fromCharCode(x ^ k[i % k.length]); });
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '') + '.ttsx';
+  }
+  function hideTts(o) {
+    if (Array.isArray(o)) o.forEach((v, i) => { if (typeof v === 'string' && /\.tts$/.test(v)) o[i] = encTts(v); else if (v && typeof v === 'object') hideTts(v); });
+    else if (o && typeof o === 'object') for (const k of Object.keys(o)) { const v = o[k]; if (typeof v === 'string' && /\.tts$/.test(v)) o[k] = encTts(v); else if (v && typeof v === 'object') hideTts(v); }
+  }
   async function publish(name = ctx.className) {
     const code = codeFor(name); if (!code) return;
     if (dirty || !list.some(x => x.id === cur.id)) { setMessage('请先点右上角「保存」，再发布。', true); return paint(); }
@@ -606,6 +616,7 @@
         await worker('PUT', `/exams/${code}/${cur.id}/audio/${encodeURIComponent(name)}`, await r.blob(), true);
       }
       setMessage('正在发布…'); paint();
+      hideTts(exam);
       const d = await worker('PUT', `/exams/${code}/${cur.id}`, exam);
       cur.published = { ...(cur.published || {}), [code]: { url: d.url, at: d.updatedAt, open: true } };
       await quietSave();
