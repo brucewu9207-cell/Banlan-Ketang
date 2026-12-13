@@ -1370,6 +1370,7 @@
   function setCell(doc, ref, val, opts = {}) {
     const m = /^([A-Z]+)(\d+)$/.exec(ref), rowN = +m[2], data = doc.getElementsByTagNameNS(NSX, 'sheetData')[0];
     let row = [...data.children].find(r => +r.getAttribute('r') === rowN);
+    if (row) row.removeAttribute('spans');  // 行里加了格子：去掉旧的范围提示，免得 Excel 报错
     if (!row) { row = doc.createElementNS(NSX, 'row'); row.setAttribute('r', rowN); const after = [...data.children].find(r => +r.getAttribute('r') > rowN); data.insertBefore(row, after || null); }
     let c = [...row.children].find(x => x.getAttribute('r') === ref);
     if (!c) { c = doc.createElementNS(NSX, 'c'); c.setAttribute('r', ref); const after = [...row.children].find(x => colN(/^[A-Z]+/.exec(x.getAttribute('r'))[0]) > colN(m[1])); row.insertBefore(c, after || null); }
@@ -1377,7 +1378,7 @@
     while (c.firstChild) c.removeChild(c.firstChild); c.removeAttribute('t');
     if (val === null || val === undefined || val === '') return;
     if (typeof val === 'number' && isFinite(val)) { const v = doc.createElementNS(NSX, 'v'); v.textContent = String(val); c.append(v); return; }
-    c.setAttribute('t', 'inlineStr'); const is = doc.createElementNS(NSX, 'is'), t = doc.createElementNS(NSX, 't'); t.setAttribute('xml:space', 'preserve'); t.textContent = String(val); is.append(t); c.append(is);
+    c.setAttribute('t', 'inlineStr'); const is = doc.createElementNS(NSX, 'is'), t = doc.createElementNS(NSX, 't'); t.setAttributeNS('http://www.w3.org/XML/1998/namespace', 'xml:space', 'preserve'); t.textContent = String(val); is.append(t); c.append(is);
   }
   const ATT_TEXT = { present: '✓ Present', absent: '✖ Absent', late: '⏰ Late', outside: '🚫 outside', na: 'N/A', makeup: '📝 Makeup' };
   const LEVEL_TEXT = { excellent: '⭐ Excellent', normal: '➖ Normal', poor: '⚠️ Poor', pending: '待录入' };
