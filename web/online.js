@@ -1508,7 +1508,7 @@
     return (pwdCache[c.name] = { at: Date.now(), banlan: r.data.banlan, students: r.data.students });
   }
   let pwdShowAll = false;
-  const smallBtn = 'border:1px solid #b7c8ba;background:#fff;border-radius:6px;cursor:pointer;padding:1px 7px;font-size:13px;margin:2px 4px 0 0;white-space:nowrap';
+  const smallBtn = 'border:1px solid #b7c8ba;background:#fff;border-radius:6px;cursor:pointer;padding:1px 7px;font-size:13px;margin:0;white-space:nowrap';
   async function pwdGenerate(c, payload, confirmText) {
     if (!await popup('学生斑斓密码', confirmText, [['取消', false], ['确定', true]])) return;
     const g = await api('POST', '/api/ketang/passwords/generate', payload);
@@ -1526,7 +1526,7 @@
     const hr = t.querySelector('thead tr') || t.rows[0]; if (!hr) return;
     let th = hr.querySelector('[data-pwdth]');
     if (!th) { th = document.createElement('th'); th.dataset.pwdth = '1'; hr.cells[2].after(th); }
-    th.innerHTML = '初始密码';
+    th.innerHTML = '<div style="display:flex;align-items:center;gap:10px"><span style="white-space:nowrap">初始密码</span><div data-pwdbtns style="display:flex;flex-direction:column;align-items:flex-start;gap:3px;font-weight:400"></div></div>';
     const body = t.tBodies[0] || t;
     const rows = [...body.rows].filter(r => r !== hr && r.cells.length >= 3);
     rows.forEach(r => { if (!r.querySelector('[data-pwdtd]')) { const td = document.createElement('td'); td.dataset.pwdtd = '1'; td.style.cssText = 'white-space:nowrap;font-size:14px;color:#999'; r.cells[2].after(td); } });
@@ -1538,34 +1538,38 @@
       const inp = r.cells[2].querySelector('input'), code = String((inp && inp.value) || '').trim();
       const nm = String((r.cells[1].querySelector('input') || {}).value || '').trim();
       td.innerHTML = ''; td.style.color = '#999'; td.title = '';
-      if (!code || !nm) return;
-      if (l.error) { td.textContent = '—'; td.title = l.error; return; }
+      const moved = [...r.querySelectorAll('input')].some(x => String(x.value || '').includes('【已移出】'));
+      if (!code || !nm || moved) return;  // 已移出这个班的学生：不显示
+      const box = document.createElement('div');  // 方框，和旁边的输入框一样
+      box.style.cssText = 'display:inline-flex;align-items:center;gap:4px;min-width:150px;padding:4px 8px;border:1px solid #d7ded5;border-radius:6px;background:#fffdf6;box-sizing:border-box';
+      td.append(box);
+      const put = (...n) => box.append(...n);
+      if (l.error) { box.textContent = '—'; td.title = l.error; return; }
       const s = l.students.find(x => x.code === code);
-      if (!s || !s.inBanlan) { td.textContent = '斑斓里没有'; td.title = '学号和斑斓名单对不上，或者还没导入斑斓'; return; }
+      if (!s || !s.inBanlan) { box.textContent = '斑斓里没有'; td.title = '学号和斑斓名单对不上，或者还没导入斑斓'; return; }
       const again = document.createElement('button'); again.type = 'button'; again.textContent = '↻'; again.title = '给他换一个新的初始密码';
       again.style.cssText = smallBtn + ';opacity:.45';
       again.onclick = () => pwdGenerate(c, { classId: c.id, codes: [s.code] }, `给 ${s.name} 换一个新的初始密码？旧密码马上失效。`);
-      if (!s.hasPassword) { none.push(s); td.textContent = '没设'; td.style.color = '#a52b20'; return; }
-      if (!s.initial) { unknown.push(s); td.textContent = '看不到 '; td.title = '学生自己设或改过密码。忘了的话点 ↻ 换一个新的'; td.append(again); return; }
+      if (!s.hasPassword) { none.push(s); box.textContent = '没设'; td.style.color = '#a52b20'; return; }
+      if (!s.initial) { unknown.push(s); box.append('看不到 '); td.title = '学生自己设或改过密码。忘了的话点 ↻ 换一个新的'; put(again); return; }
       shown.push(s);
       td.style.color = '#244d32';
       const v = document.createElement('code'); v.dataset.pw = s.initial;
-      v.style.cssText = 'font-size:15px;letter-spacing:1px;margin-right:6px;display:inline-block;min-width:62px';
+      v.style.cssText = 'font-size:15px;letter-spacing:1px;margin-right:2px;display:inline-block;min-width:62px';
       const set = on => { v.textContent = on ? s.initial : '••••••'; v.style.fontWeight = on ? '700' : ''; };
       set(pwdShowAll);
       const b = document.createElement('button'); b.type = 'button'; b.textContent = '👁'; b.title = '显示 / 遮住';
       b.style.cssText = smallBtn;
       b.onclick = () => set(v.textContent.startsWith('•'));
-      td.append(v, b, again);
+      put(v, b, again);
     });
     if (l.error) return;
     // 表头的按钮
-    const wrap = document.createElement('div'); wrap.style.cssText = 'font-weight:400';
+    const wrap = th.querySelector('[data-pwdbtns]');
     const add = (label, fn, title) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.title = title || ''; b.style.cssText = smallBtn; b.onclick = fn; wrap.append(b); };
     if (shown.length) add(pwdShowAll ? '🙈 全部遮住' : '👁 全部显示', () => { pwdShowAll = !pwdShowAll; t.dataset.pwdcol = ''; markRoster(false); });
     if (shown.length) add('🖨️ 打印密码条', () => printSlips(l.banlan, shown.map(s => ({ name: s.name, code: s.code, password: s.initial }))), '每人一条，沿虚线剪开发给学生');
     if (none.length) add(`🎲 生成 ${none.length} 人`, () => pwdGenerate(c, { classId: c.id }, `给 ${c.name} 班没设密码的 ${none.length} 个学生生成初始密码？\n生成后马上生效：学生登录斑斓（练字、在线测试）、全班扫码自拍都要输这个密码。`), '给还没有斑斓密码的学生生成初始密码');
-    th.append(wrap);
   }
   setInterval(() => { const t = document.querySelector('.records-roster-table'); if (t && !t.dataset.pwdcol) markRoster(false).catch(() => { }); }, 1000);
 
