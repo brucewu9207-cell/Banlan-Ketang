@@ -1482,22 +1482,24 @@
     return `<div class="kt-pwd-sheet">${list.map(p => `<div class="kt-pwd-slip"><b>斑斓 · 学生登录</b><div>班级码：<code>${esc(cls)}</code></div><div>姓名：${esc(p.name)}</div><div>学号：<code>${esc(p.code)}</code></div><div>密码：<code class="kt-pwd-big">${esc(p.password)}</code></div><small>登录后可以改成自己记得住的密码。请收好，不要给别人看。</small></div>`).join('')}</div>`;
   }
   function printSlips(cls, list) {
-    let st = document.getElementById('kt-pwd-print-css');
-    if (!st) { st = document.createElement('style'); st.id = 'kt-pwd-print-css'; document.head.append(st); }
+    if (!list.length) return popup('打印密码条', '没有可以打印的初始密码。');
+    const st = document.createElement('style'); st.id = 'kt-pwd-print-css';
     st.textContent = `#kt-pwd-print{display:none}
-      .kt-pwd-sheet{display:grid;grid-template-columns:repeat(3,1fr);gap:0;font-family:-apple-system,"PingFang SC",sans-serif;color:#000}
-      .kt-pwd-slip{border:1px dashed #777;padding:10px 12px;font-size:13px;line-height:1.6;break-inside:avoid}
+      .kt-pwd-sheet{display:grid;grid-template-columns:repeat(3,1fr);font-family:-apple-system,"PingFang SC",sans-serif;color:#000}
+      .kt-pwd-slip{border:1px dashed #777;padding:9px 11px;font-size:13px;line-height:1.55;break-inside:avoid}
       .kt-pwd-slip b{display:block;font-size:14px;margin-bottom:2px}.kt-pwd-slip small{display:block;color:#444;font-size:10.5px;margin-top:3px}
       .kt-pwd-big{font-size:20px;font-weight:700;letter-spacing:2px}
-      @media print{body>*:not(#kt-pwd-print){display:none!important}#kt-pwd-print{display:block!important}@page{margin:10mm}}`;
+      @media print{body.kt-pwd-printing>*:not(#kt-pwd-print){display:none!important}body.kt-pwd-printing>#kt-pwd-print{display:block!important;padding:10mm}@page{size:A4;margin:0}}`;
+    document.getElementById('kt-pwd-print-css')?.remove(); document.head.append(st);
     let box = document.getElementById('kt-pwd-print');
     if (!box) { box = document.createElement('div'); box.id = 'kt-pwd-print'; document.body.append(box); }
     box.innerHTML = `<div style="font:13px sans-serif;margin-bottom:6px">${esc(cls)} 班 · 斑斓初始密码 · ${new Date().toLocaleDateString()}（沿虚线剪开）</div>` + pwdSlipsHTML(cls, list);
-    const done = () => { box.innerHTML = ''; window.removeEventListener('afterprint', done); };
+    document.body.classList.add('kt-pwd-printing');
+    const done = () => { box.innerHTML = ''; st.remove(); document.body.classList.remove('kt-pwd-printing'); window.removeEventListener('afterprint', done); };
     window.addEventListener('afterprint', done);
     window.print();
   }
-  const pwdCache = {};  // 班名 → { at, students }
+  const pwdCache = {};  // 班名 → { at, banlan, students }
   async function pwdList(c, force) {
     const hit = pwdCache[c.name];
     if (hit && !force && Date.now() - hit.at < 60000) return hit;
@@ -1505,103 +1507,32 @@
     if (!r.ok) return { error: r.offline ? '查看密码需要联网。' : (r.data.error || '没有读到') };
     return (pwdCache[c.name] = { at: Date.now(), banlan: r.data.banlan, students: r.data.students });
   }
-  async function passwordPanel() {
-    const name = (document.getElementById('recordsClass') || {}).value, c = byName(name);
-    if (!c) return popup('学生斑斓密码', '请先选好班级。');
-    if (window.classroomTermView) return popup('正在查看存档学期', '请先切回当前学期。');
-    const first = await pwdList(c, true);
-    if (first.error) return popup('学生斑斓密码', first.error);
-    let fresh = null;  // 这次刚生成的
-    ktModal('🔑 学生斑斓密码 · ' + c.name, (body, close) => {
-      const draw = ({ students, banlan }) => {
-        const none = students.filter(s => s.inBanlan && !s.hasPassword), has = students.filter(s => s.hasPassword), out = students.filter(s => !s.inBanlan);
-        const known = students.filter(s => s.initial), unknown = students.filter(s => s.hasPassword && !s.initial);
-        body.innerHTML = `<p style="margin:0 0 8px">斑斓班级码 <b>${esc(banlan)}</b>：已设密码 <b>${has.length}</b> 人（其中 ${known.length} 人还在用初始密码），<b style="color:${none.length ? '#a52b20' : 'inherit'}">没设密码 ${none.length} 人</b>${out.length ? `，斑斓名单里没有 ${out.length} 人` : ''}。</p>
-          <p style="margin:0 0 10px;color:#567;font-size:14px">生成后：学生登录斑斓（练字、在线测试）、全班扫码自拍都要输这个密码。初始密码会显示在名单的「初始密码」列（默认遮住，点 👁 才看得到）；学生自己改了密码以后，那一格就变成「看不到」。</p>
-          <div data-fresh></div>
-          ${none.length ? `<button data-gen style="${goCss}">🎲 给没设密码的 ${none.length} 人生成初始密码</button>` : '<p style="font-weight:700;margin:4px 0">✅ 这个班的学生都设了密码。</p>'}
-          ${unknown.length ? `<button data-bulkbtn style="${btnCss}">🔄 重设看不到初始密码的 ${unknown.length} 人…</button>` : ''}
-          <div data-bulk hidden style="border:1px solid #c27b12;background:#fff6e8;border-radius:12px;padding:10px 14px;margin:8px 0">
-            <p style="margin:0 0 6px">勾选的学生会换成新的初始密码，旧密码马上失效，新密码会显示在名单里。<b>学生自己设的密码也会被换掉</b>，不想换的请取消勾选。</p>
-            <div style="max-height:200px;overflow:auto;font-size:14px">${unknown.map(s => `<label style="display:block"><input type="checkbox" data-bcode="${esc(s.code)}" checked> ${esc(s.name)}　${esc(s.code)}</label>`).join('')}</div>
-            <button data-bulkgo style="${goCss}">重设勾选的学生</button></div>
-          ${known.length ? `<button data-printall style="${btnCss}">🖨️ 打印密码条（还在用初始密码的 ${known.length} 人）</button>` : ''}
-          <table style="width:100%;border-collapse:collapse;margin-top:10px;font-size:14px"><thead><tr style="text-align:left;border-bottom:1px solid #cdd"><th style="padding:4px">姓名</th><th>学号</th><th>斑斓密码</th><th></th></tr></thead><tbody>
-          ${students.map(s => `<tr style="border-bottom:1px solid #eef"><td style="padding:4px">${esc(s.name)}</td><td>${esc(s.code || '—')}</td>
-            <td>${!s.inBanlan ? '<span style="color:#a66">⚠️ 斑斓名单里没有' + (s.code ? '' : '（没有学号）') + '</span>' : s.initial ? '✅ 初始密码' : s.hasPassword ? '✅ 已设（看不到原密码）' : '<span style="color:#a52b20">没设</span>'}</td>
-            <td>${s.hasPassword ? `<button data-reset="${esc(s.code)}" data-name="${esc(s.name)}" style="${btnCss};padding:3px 10px;font-size:13px">重设</button>` : ''}</td></tr>`).join('')}</tbody></table>
-          ${out.length ? '<p style="color:#567;font-size:13px">「斑斓名单里没有」：学号和斑斓里的对不上，或者还没导入斑斓。请在斑斓汉字里核对学号。</p>' : ''}
-          <details style="margin-top:12px;font-size:14px"><summary style="cursor:pointer;color:#567">补存以前生成的密码（以前点过「复制列表」的话）</summary>
-            <p style="margin:6px 0;color:#567">把当时「复制列表」的内容粘贴到下面，核对无误的会存进「初始密码」列。</p>
-            <textarea data-paste rows="5" style="width:100%;font-size:13px;border:1px solid #ccd;border-radius:8px;padding:6px"></textarea>
-            <button data-remember style="${btnCss}">补存</button></details>`;
-        showFresh(banlan);
-        const gen = body.querySelector('[data-gen]');
-        if (gen) gen.onclick = async () => {
-          if (!await popup('生成初始密码', `给 ${c.name} 班没设密码的 ${none.length} 个学生生成初始密码？\n生成后马上生效，学生登录就要输密码了。最好在上课时生成、当场发。`, [['取消', false], ['生成', true]])) return;
-          gen.disabled = true; gen.textContent = '正在生成…';
-          await run({ classId: c.id });
-        };
-        const bb = body.querySelector('[data-bulkbtn]');
-        if (bb) bb.onclick = () => { const d = body.querySelector('[data-bulk]'); d.hidden = !d.hidden; };
-        const bg = body.querySelector('[data-bulkgo]');
-        if (bg) bg.onclick = async () => {
-          const codes = [...body.querySelectorAll('[data-bcode]:checked')].map(x => x.dataset.bcode);
-          if (!codes.length) return popup('重设', '没有勾选学生。');
-          if (!await popup('重设密码', `给 ${codes.length} 个学生换新的初始密码？旧密码马上失效。`, [['取消', false], ['重设', true]])) return;
-          bg.disabled = true; bg.textContent = '正在重设…';
-          await run({ classId: c.id, codes });
-        };
-        const pa = body.querySelector('[data-printall]');
-        if (pa) pa.onclick = () => printSlips(banlan, known.map(s => ({ name: s.name, code: s.code, password: s.initial })));
-        body.querySelectorAll('[data-reset]').forEach(b => b.onclick = async () => {
-          if (!await popup('重设密码', `给 ${b.dataset.name} 重设一个新密码？旧密码马上失效。`, [['取消', false], ['重设', true]])) return;
-          await run({ classId: c.id, codes: [b.dataset.reset] });
-        });
-        body.querySelector('[data-remember]').onclick = async () => {
-          const list = body.querySelector('[data-paste]').value.split(/\n/).map(l => l.trim().split(/\s+/)).filter(t => t.length >= 2 && /^[a-z]{2}\d{4}$/.test(t[t.length - 1]))
-            .map(t => ({ code: t[t.length - 2], password: t[t.length - 1] }));
-          if (!list.length) return popup('补存', '没找到密码。请粘贴「复制列表」的内容（每行：姓名、学号、密码）。');
-          const g = await api('POST', '/api/ketang/passwords/remember', { classId: c.id, list });
-          if (!g.ok) return popup('没有补存', g.offline ? '需要联网。' : (g.data.error || '出错了'));
-          await popup('补存', `存好 ${g.data.saved} 个。` + (g.data.wrong ? `\n有 ${g.data.wrong} 个和现在的密码对不上（学生可能已经改过），没有存。` : ''));
-          await refresh();
-        };
-      };
-      const refresh = async () => { const l = await pwdList(c, true); if (!l.error) draw(l); markRoster(true).catch(() => { }); };
-      const run = async payload => {
-        const g = await api('POST', '/api/ketang/passwords/generate', payload);
-        if (!g.ok) popup('没有生成', g.offline ? '需要联网。' : (g.data.error || '出错了'));
-        else fresh = (fresh || []).concat(g.data.passwords);
-        await refresh();
-      };
-      const showFresh = banlan => {
-        const box = body.querySelector('[data-fresh]'); if (!box || !fresh || !fresh.length) return;
-        box.innerHTML = `<div style="border:2px solid #80a58a;background:#f3f7f2;border-radius:12px;padding:12px 14px;margin:6px 0 10px">
-            <b>刚生成 ${fresh.length} 个密码</b>（也会显示在名单的「初始密码」列）：
-            <div style="margin:8px 0"><button data-print style="${goCss}">🖨️ 打印这 ${fresh.length} 人的密码条</button><button data-copy style="${btnCss}">复制列表</button></div>
-            <div style="max-height:220px;overflow:auto;font-size:14px">${fresh.map(p => `<div>${esc(p.name)}　${esc(p.code)}　<code style="font-size:17px;font-weight:700;letter-spacing:1px">${esc(p.password)}</code>${p.reset ? '（重设）' : ''}</div>`).join('')}</div></div>`;
-        box.querySelector('[data-print]').onclick = () => printSlips(banlan, fresh);
-        box.querySelector('[data-copy]').onclick = async () => {
-          const t = `${c.name} 班 斑斓初始密码（班级码 ${banlan}）\n姓名\t学号\t密码\n` + fresh.map(p => `${p.name}\t${p.code}\t${p.password}`).join('\n');
-          try { await navigator.clipboard.writeText(t); popup('已复制', '可以粘贴到 Excel 或 Word 里打印。'); } catch { popup('没有复制成', '请用「打印密码条」。'); }
-        };
-      };
-      draw(first);
-    });
+  let pwdShowAll = false;
+  const smallBtn = 'border:1px solid #b7c8ba;background:#fff;border-radius:6px;cursor:pointer;padding:1px 7px;font-size:13px;margin:2px 4px 0 0;white-space:nowrap';
+  async function pwdGenerate(c, payload, confirmText) {
+    if (!await popup('学生斑斓密码', confirmText, [['取消', false], ['确定', true]])) return;
+    const g = await api('POST', '/api/ketang/passwords/generate', payload);
+    if (!g.ok) return popup('没有生成', g.offline ? '需要联网。' : (g.data.error || '出错了'));
+    pwdShowAll = true;  // 生成完直接显示出来，方便核对、打印
+    await markRoster(true);
+    popup('已生成', `${g.data.passwords.length} 个学生有了新的初始密码，已经显示在「初始密码」列。\n可以点「🖨️ 打印密码条」打出来发给学生。`);
   }
-  // 「班级与名单」名单：学号右边加一列「初始密码」（默认遮住，点 👁 显示）
+  // 「班级与名单」名单：学号右边一列「初始密码」（默认遮住；表头可一键全部显示、打印、生成）
   async function markRoster(force) {
     const t = document.querySelector('.records-roster-table'); if (!t || !M.boot) return;
     if (t.dataset.pwdcol && !force) return;
     t.dataset.pwdcol = '1';
     const name = (document.getElementById('recordsClass') || {}).value, c = byName(name);
     const hr = t.querySelector('thead tr') || t.rows[0]; if (!hr) return;
-    if (!hr.querySelector('[data-pwdth]')) { const th = document.createElement('th'); th.dataset.pwdth = '1'; th.textContent = '初始密码'; hr.cells[2].after(th); }
+    let th = hr.querySelector('[data-pwdth]');
+    if (!th) { th = document.createElement('th'); th.dataset.pwdth = '1'; hr.cells[2].after(th); }
+    th.innerHTML = '初始密码';
     const body = t.tBodies[0] || t;
     const rows = [...body.rows].filter(r => r !== hr && r.cells.length >= 3);
-    rows.forEach(r => { if (!r.querySelector('[data-pwdtd]')) { const td = document.createElement('td'); td.dataset.pwdtd = '1'; td.style.cssText = 'white-space:nowrap;font-size:14px;color:#999'; td.textContent = '…'; r.cells[2].after(td); } });
+    rows.forEach(r => { if (!r.querySelector('[data-pwdtd]')) { const td = document.createElement('td'); td.dataset.pwdtd = '1'; td.style.cssText = 'white-space:nowrap;font-size:14px;color:#999'; r.cells[2].after(td); } });
     const l = c && !window.classroomTermView ? await pwdList(c, force) : { error: '存档学期' };
+    const shown = [];  // 名单里出现、有初始密码的学生
+    const none = [], unknown = [];
     rows.forEach(r => {
       const td = r.querySelector('[data-pwdtd]'); if (!td) return;
       const inp = r.cells[2].querySelector('input'), code = String((inp && inp.value) || '').trim();
@@ -1611,25 +1542,31 @@
       if (l.error) { td.textContent = '—'; td.title = l.error; return; }
       const s = l.students.find(x => x.code === code);
       if (!s || !s.inBanlan) { td.textContent = '斑斓里没有'; td.title = '学号和斑斓名单对不上，或者还没导入斑斓'; return; }
-      if (!s.hasPassword) { td.textContent = '没设'; td.style.color = '#a52b20'; td.title = '点名单上方「🔑 学生斑斓密码…」生成'; return; }
-      if (!s.initial) { td.textContent = '看不到'; td.title = '学生自己设或改过密码，或者是以前生成、没存下来的。忘了的话在「🔑 学生斑斓密码…」里重设'; return; }
+      const again = document.createElement('button'); again.type = 'button'; again.textContent = '↻'; again.title = '给他换一个新的初始密码';
+      again.style.cssText = smallBtn + ';opacity:.45';
+      again.onclick = () => pwdGenerate(c, { classId: c.id, codes: [s.code] }, `给 ${s.name} 换一个新的初始密码？旧密码马上失效。`);
+      if (!s.hasPassword) { none.push(s); td.textContent = '没设'; td.style.color = '#a52b20'; return; }
+      if (!s.initial) { unknown.push(s); td.textContent = '看不到 '; td.title = '学生自己设或改过密码。忘了的话点 ↻ 换一个新的'; td.append(again); return; }
+      shown.push(s);
       td.style.color = '#244d32';
-      const v = document.createElement('code'); v.textContent = '••••••'; v.style.cssText = 'font-size:15px;letter-spacing:1px;margin-right:6px;display:inline-block;min-width:62px';
+      const v = document.createElement('code'); v.dataset.pw = s.initial;
+      v.style.cssText = 'font-size:15px;letter-spacing:1px;margin-right:6px;display:inline-block;min-width:62px';
+      const set = on => { v.textContent = on ? s.initial : '••••••'; v.style.fontWeight = on ? '700' : ''; };
+      set(pwdShowAll);
       const b = document.createElement('button'); b.type = 'button'; b.textContent = '👁'; b.title = '显示 / 遮住';
-      b.style.cssText = 'border:1px solid #ccd;background:#fff;border-radius:6px;cursor:pointer;padding:0 6px';
-      b.onclick = () => { const show = v.textContent.startsWith('•'); v.textContent = show ? s.initial : '••••••'; v.style.fontWeight = show ? '700' : ''; };
-      td.append(v, b);
+      b.style.cssText = smallBtn;
+      b.onclick = () => set(v.textContent.startsWith('•'));
+      td.append(v, b, again);
     });
+    if (l.error) return;
+    // 表头的按钮
+    const wrap = document.createElement('div'); wrap.style.cssText = 'font-weight:400';
+    const add = (label, fn, title) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.title = title || ''; b.style.cssText = smallBtn; b.onclick = fn; wrap.append(b); };
+    if (shown.length) add(pwdShowAll ? '🙈 全部遮住' : '👁 全部显示', () => { pwdShowAll = !pwdShowAll; t.dataset.pwdcol = ''; markRoster(false); });
+    if (shown.length) add('🖨️ 打印密码条', () => printSlips(l.banlan, shown.map(s => ({ name: s.name, code: s.code, password: s.initial }))), '每人一条，沿虚线剪开发给学生');
+    if (none.length) add(`🎲 生成 ${none.length} 人`, () => pwdGenerate(c, { classId: c.id }, `给 ${c.name} 班没设密码的 ${none.length} 个学生生成初始密码？\n生成后马上生效：学生登录斑斓（练字、在线测试）、全班扫码自拍都要输这个密码。`), '给还没有斑斓密码的学生生成初始密码');
+    th.append(wrap);
   }
-  // 按钮放在总表「班级与名单」名单上面
-  setInterval(() => {
-    const t = document.querySelector('.records-roster-table');
-    if (!t || document.getElementById('kt-pwd-btn') || !M.boot) return;
-    const bar = document.createElement('div'); bar.style.cssText = 'margin:8px 0';
-    const b = document.createElement('button'); b.id = 'kt-pwd-btn'; b.type = 'button'; b.textContent = '🔑 学生斑斓密码…'; b.style.cssText = btnCss;
-    b.onclick = () => passwordPanel().catch(e => popup('学生斑斓密码', e.message || String(e)));
-    bar.append(b); t.before(bar);
-  }, 1000);
   setInterval(() => { const t = document.querySelector('.records-roster-table'); if (t && !t.dataset.pwdcol) markRoster(false).catch(() => { }); }, 1000);
 
   // ─── 接住页面的请求 ───
