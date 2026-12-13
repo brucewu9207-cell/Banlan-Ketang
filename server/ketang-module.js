@@ -560,7 +560,7 @@ async function ktGetDocs(request, env, _m, teacher) {
 }
 async function ktPutDoc(request, env, m, teacher) {
   return ktSafe(async () => {
-    const key = decodeURIComponent(m[1]); if (!KT_DOC_KEY.test(key)) return ktErr('名称无效');
+    const key = decodeURIComponent(m[1]); if (!KT_DOC_KEY.test(key) || /^sys:/i.test(key)) return ktErr('名称无效');
     const b = await safeJSON(request) || {};
     if (b.value === null) { await env.DB.prepare('DELETE FROM kt_docs WHERE teacher_id = ? AND key = ?').bind(teacher.id, key).run(); return jsonResponse({ ok: true }); }
     const raw = JSON.stringify(b.value === undefined ? null : b.value);
@@ -570,6 +570,77 @@ async function ktPutDoc(request, env, m, teacher) {
       ON CONFLICT (teacher_id, key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`).bind(teacher.id, key, raw, ktNow()).run();
     return jsonResponse({ ok: true });
   });
+}
+
+// ─── 斑斓便签 · 日历订阅（.ics）───
+// 老师拿一个私密链接，在 Outlook / iPhone 日历里「订阅」；日历软件定时来取，不需要登录。
+// 链接里的 token 存在这位老师自己的 kt_docs（键 sys:note-ics-token，老师不能用 docs 接口改写）；换链接 = 换 token，旧链接立刻失效。
+// 内容：便签里的日程 + 没完成、有截止日期的任务（最近 60 天起）。只读，不改便签数据。
+const NOTE_ICS_KEY = 'sys:note-ics-token', NOTE_TZ = 'Asia/Dubai';
+async function ktNoteIcsToken(request, env, _m, teacher) {
+  return ktSafe(async () => {
+    const reset = request.method === 'POST';
+    let row = reset ? null : await env.DB.prepare('SELECT value FROM kt_docs WHERE teacher_id = ? AND key = ?').bind(teacher.id, NOTE_ICS_KEY).first();
+    let token = row ? JSON.parse(row.value) : null;
+    if (!token) {
+      token = crypto.randomUUID().replace(/-/g, '') + crypto.randomUUID().replace(/-/g, '').slice(0, 8);
+      await ktEnsureTeacher(env, teacher);
+      await env.DB.prepare(`INSERT INTO kt_docs (teacher_id, key, value, updated_at) VALUES (?,?,?,?)
+        ON CONFLICT (teacher_id, key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`).bind(teacher.id, NOTE_ICS_KEY, JSON.stringify(token), ktNow()).run();
+    }
+    return jsonResponse({ token, path: '/api/ketang/note-ics/' + token + '.ics' });
+  });
+}
+function noteIcsText(s) { return String(s || '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n'); }
+function noteIcsFold(line) { // 每行不超过 75 字节（按 UTF-8 算，不拆开一个字）
+  const out = []; let cur = '', n = 0;
+  for (const ch of line) { const c = ch.codePointAt(0), b = c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4; if (n + b > (out.length ? 74 : 75)) { out.push(cur); cur = ''; n = 0; } cur += ch; n += b; }
+  out.push(cur); return out.join('\r\n ');
+}
+async function ktNoteIcs(request, env, m) {
+  try {
+    const token = m[1];
+    if (!/^[a-f0-9]{40}$/.test(token)) return new Response('Not found', { status: 404 });
+    const owner = await env.DB.prepare('SELECT teacher_id FROM kt_docs WHERE key = ? AND value = ?').bind(NOTE_ICS_KEY, JSON.stringify(token)).first();
+    if (!owner) return new Response('Not found', { status: 404 });
+    const rows = (await env.DB.prepare('SELECT key, value FROM kt_docs WHERE teacher_id = ? AND key IN (?,?,?)')
+      .bind(owner.teacher_id, 'note:work-note-standalone-v1', 'note:work-note-events-v1', 'note:work-note-categories-v1').all()).results;
+    const doc = k => { const r = rows.find(x => x.key === 'note:' + k); try { const v = r ? JSON.parse(JSON.parse(r.value)) : null; return Array.isArray(v) ? v : []; } catch (e) { return []; } };
+    const tasks = doc('work-note-standalone-v1'), events = doc('work-note-events-v1'), cats = doc('work-note-categories-v1');
+    const label = k => { const c = cats.find(x => x && x.key === k); return (c && c.label) || k || ''; };
+    const z = n => String(n).padStart(2, '0'), day = d => d.replace(/-/g, '');
+    const nextDay = d => { const t = new Date(d + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() + 1); return t.toISOString().slice(0, 10); };
+    const plus = (hm, mins) => { const [h, mi] = hm.split(':').map(Number), x = Math.min(23 * 60 + 59, h * 60 + mi + mins); return z(Math.floor(x / 60)) + ':' + z(x % 60); };
+    const since = new Date(Date.now() - 60 * 864e5).toISOString().slice(0, 10), stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
+    const isDate = d => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d), isTime = t => typeof t === 'string' && /^\d{2}:\d{2}$/.test(t);
+    const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Banlan//Bianqian//ZH', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
+      'X-WR-CALNAME:斑斓便签', 'X-WR-TIMEZONE:' + NOTE_TZ, 'REFRESH-INTERVAL;VALUE=DURATION:PT1H', 'X-PUBLISHED-TTL:PT1H',
+      'BEGIN:VTIMEZONE', 'TZID:' + NOTE_TZ, 'BEGIN:STANDARD', 'DTSTART:19700101T000000', 'TZOFFSETFROM:+0400', 'TZOFFSETTO:+0400', 'TZNAME:+04', 'END:STANDARD', 'END:VTIMEZONE'];
+    const add = (uid, date, start, end, title, desc, loc, cat) => {
+      L.push('BEGIN:VEVENT', 'UID:' + uid + '@banlan-bianqian', 'DTSTAMP:' + stamp);
+      if (isTime(start)) { L.push('DTSTART;TZID=' + NOTE_TZ + ':' + day(date) + 'T' + start.replace(':', '') + '00', 'DTEND;TZID=' + NOTE_TZ + ':' + day(date) + 'T' + (isTime(end) && end > start ? end : plus(start, 30)).replace(':', '') + '00'); }
+      else L.push('DTSTART;VALUE=DATE:' + day(date), 'DTEND;VALUE=DATE:' + day(nextDay(date)));
+      L.push('SUMMARY:' + noteIcsText(title));
+      if (desc) L.push('DESCRIPTION:' + noteIcsText(desc));
+      if (loc) L.push('LOCATION:' + noteIcsText(loc));
+      if (cat) L.push('CATEGORIES:' + noteIcsText(cat));
+      L.push('TRANSP:' + (isTime(start) ? 'OPAQUE' : 'TRANSPARENT'), 'END:VEVENT');
+    };
+    for (const e of events) {
+      if (!e || !e.id || !isDate(e.date) || e.date < since) continue;
+      add('ev-' + e.id, e.date, e.start, e.end, e.title || '日程', e.note, e.location, label(e.category));
+    }
+    for (const t of tasks) {
+      if (!t || !t.id || t.recurringHistory || t.status === '已完成' || typeof t.due !== 'string') continue;
+      const d = t.due.slice(0, 10); if (!isDate(d) || d < since) continue;
+      let tm = t.due.length >= 16 ? t.due.slice(11, 16) : ''; if (tm === '00:00' || tm === '23:59') tm = '';
+      add('task-' + t.id, d, tm, '', '【截止】' + (t.title || '任务'), t.note, '', label(t.category));
+    }
+    L.push('END:VCALENDAR');
+    return new Response(L.map(noteIcsFold).join('\r\n') + '\r\n', { headers: { 'Content-Type': 'text/calendar; charset=utf-8', 'Cache-Control': 'private, max-age=900', 'Content-Disposition': 'inline; filename="banlan-bianqian.ics"', 'Access-Control-Allow-Origin': '*' } });
+  } catch (e) {
+    return new Response('暂时无法生成日历，请稍后再试。', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Retry-After': '600' } });
+  }
 }
 
 // 测评名称（单元主题、PBL 项目名）
@@ -610,5 +681,8 @@ const ketangRoutes = [
   { m: 'PUT',    p: /^\/api\/ketang\/classes\/([^\/]+)\/assessments\/([^\/]+)$/,       h: ktAssessTitle,   auth: true },
   { m: 'GET',    p: /^\/api\/ketang\/docs$/,                                             h: ktGetDocs,       auth: true },
   { m: 'PUT',    p: /^\/api\/ketang\/docs\/([^\/]+)$/,                                  h: ktPutDoc,        auth: true },
+  { m: 'GET',    p: /^\/api\/ketang\/note-ics-token$/,                                  h: ktNoteIcsToken,  auth: true },
+  { m: 'POST',   p: /^\/api\/ketang\/note-ics-token$/,                                  h: ktNoteIcsToken,  auth: true },
+  { m: 'GET',    p: /^\/api\/ketang\/note-ics\/([a-z0-9]+)\.ics$/,                       h: ktNoteIcs,       auth: false },  // 日历软件来取，不登录（凭私密链接）
   { m: 'POST',   p: /^\/api\/ketang\/pay-interest$/,                                      h: ktPayInterest,   auth: true },
 ];

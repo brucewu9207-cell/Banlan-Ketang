@@ -56,6 +56,11 @@ http.createServer(async (req, res) => {
       const token = crypto.randomUUID(); sessions.set(token, u);
       return send(200, JSON.stringify({ teacher: u, token }));
     }
+    for (const r of ctx.ketangRoutes) { // 不用登录的接口（如日历订阅）
+      if (r.auth !== false || r.m !== req.method) continue; const m = url.pathname.match(r.p); if (!m) continue;
+      const out = await r.h(new Request('http://x' + url.pathname + url.search, { method: req.method }), env, m, null);
+      res.writeHead(out.status, { ...Object.fromEntries(out.headers), ...cors }); return res.end(Buffer.from(await out.arrayBuffer()));
+    }
     const token = (req.headers.authorization || '').replace(/^Bearer /, ''), teacher = sessions.get(token);
     if (!teacher) return send(401, JSON.stringify({ error: '请先登录' }));
     if (url.pathname === '/api/teacher/me') return send(200, JSON.stringify({ teacher }));
