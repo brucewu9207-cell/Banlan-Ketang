@@ -1477,6 +1477,92 @@
     anchor.after(b);
   }, 1500);
 
+  // ─── 学生斑斓密码：在总表「班级与名单」里看谁设了密码，给没设的人生成初始密码（2 个小写字母 + 4 个数字），当场打印密码条 ───
+  function pwdSlipsHTML(cls, list) {
+    return `<div class="kt-pwd-sheet">${list.map(p => `<div class="kt-pwd-slip"><b>斑斓 · 学生登录</b><div>班级码：<code>${esc(cls)}</code></div><div>姓名：${esc(p.name)}</div><div>学号：<code>${esc(p.code)}</code></div><div>密码：<code class="kt-pwd-big">${esc(p.password)}</code></div><small>登录后可以改成自己记得住的密码。请收好，不要给别人看。</small></div>`).join('')}</div>`;
+  }
+  function printSlips(cls, list) {
+    let st = document.getElementById('kt-pwd-print-css');
+    if (!st) { st = document.createElement('style'); st.id = 'kt-pwd-print-css'; document.head.append(st); }
+    st.textContent = `#kt-pwd-print{display:none}
+      .kt-pwd-sheet{display:grid;grid-template-columns:repeat(3,1fr);gap:0;font-family:-apple-system,"PingFang SC",sans-serif;color:#000}
+      .kt-pwd-slip{border:1px dashed #777;padding:10px 12px;font-size:13px;line-height:1.6;break-inside:avoid}
+      .kt-pwd-slip b{display:block;font-size:14px;margin-bottom:2px}.kt-pwd-slip small{display:block;color:#444;font-size:10.5px;margin-top:3px}
+      .kt-pwd-big{font-size:20px;font-weight:700;letter-spacing:2px}
+      @media print{body>*:not(#kt-pwd-print){display:none!important}#kt-pwd-print{display:block!important}@page{margin:10mm}}`;
+    let box = document.getElementById('kt-pwd-print');
+    if (!box) { box = document.createElement('div'); box.id = 'kt-pwd-print'; document.body.append(box); }
+    box.innerHTML = `<div style="font:13px sans-serif;margin-bottom:6px">${esc(cls)} 班 · 斑斓初始密码 · ${new Date().toLocaleDateString()}（沿虚线剪开）</div>` + pwdSlipsHTML(cls, list);
+    const done = () => { box.innerHTML = ''; window.removeEventListener('afterprint', done); };
+    window.addEventListener('afterprint', done);
+    window.print();
+  }
+  async function passwordPanel() {
+    const name = (document.getElementById('recordsClass') || {}).value, c = byName(name);
+    if (!c) return popup('学生斑斓密码', '请先选好班级。');
+    if (window.classroomTermView) return popup('正在查看存档学期', '请先切回当前学期。');
+    const r = await api('GET', '/api/ketang/passwords?classId=' + encodeURIComponent(c.id));
+    if (!r.ok) return popup('学生斑斓密码', r.offline ? '查看和生成密码需要联网。' : (r.data.error || '没有读到'));
+    let fresh = null;  // 刚生成的密码（只在这个窗口里，关掉就看不到了）
+    ktModal('🔑 学生斑斓密码 · ' + c.name, (body, close) => {
+      const shell = document.getElementById('kt-modal'), x = shell.querySelector('[data-x]');
+      const guard = async () => { if (!fresh || await popup('密码条打印了吗？', '这些密码关掉窗口后就再也看不到了（系统只存加密后的样子）。\n没打印的话，之后只能给学生重设。', [['回去打印', false], ['已经打印，关掉', true]])) shell.remove(); };
+      x.onclick = guard; shell.onclick = e => { if (e.target === shell) guard(); };
+      const draw = (students, banlan) => {
+        const none = students.filter(s => s.inBanlan && !s.hasPassword), has = students.filter(s => s.hasPassword), out = students.filter(s => !s.inBanlan);
+        body.innerHTML = `<p style="margin:0 0 8px">斑斓班级码 <b>${esc(banlan)}</b>：已设密码 <b>${has.length}</b> 人，<b style="color:${none.length ? '#a52b20' : 'inherit'}">没设密码 ${none.length} 人</b>${out.length ? `，斑斓名单里没有 ${out.length} 人` : ''}。</p>
+          <p style="margin:0 0 10px;color:#567;font-size:14px">没设密码的学生，只要知道班级码和学号，谁都能用他的身份登录。生成后：学生登录斑斓、全班扫码自拍都要输这个密码；学生登录后可以自己改。<b>密码只显示这一次</b>，请马上打印密码条，剪开发给学生。</p>
+          <div data-fresh></div>
+          ${none.length ? `<button data-gen style="${goCss}">🎲 给没设密码的 ${none.length} 人生成初始密码</button>` : '<p style="font-weight:700">✅ 这个班的学生都设了密码。</p>'}
+          <table style="width:100%;border-collapse:collapse;margin-top:10px;font-size:14px"><thead><tr style="text-align:left;border-bottom:1px solid #cdd"><th style="padding:4px">姓名</th><th>学号</th><th>斑斓密码</th><th></th></tr></thead><tbody>
+          ${students.map(s => `<tr style="border-bottom:1px solid #eef"><td style="padding:4px">${esc(s.name)}</td><td>${esc(s.code || '—')}</td>
+            <td>${!s.inBanlan ? '<span style="color:#a66">⚠️ 斑斓名单里没有' + (s.code ? '' : '（没有学号）') + '</span>' : s.hasPassword ? '✅ 已设' : '<span style="color:#a52b20">没设</span>'}</td>
+            <td>${s.hasPassword ? `<button data-reset="${esc(s.code)}" data-name="${esc(s.name)}" style="${btnCss};padding:3px 10px;font-size:13px">重设</button>` : ''}</td></tr>`).join('')}</tbody></table>
+          ${out.length ? '<p style="color:#567;font-size:13px">「斑斓名单里没有」：学号和斑斓里的对不上，或者还没导入斑斓。请在斑斓汉字里核对学号。</p>' : ''}`;
+        showFresh();
+        const gen = body.querySelector('[data-gen]');
+        if (gen) gen.onclick = async () => {
+          if (!await popup('生成初始密码', `给 ${c.name} 班没设密码的 ${none.length} 个学生生成初始密码？\n生成后马上生效，学生登录就要输密码了。最好在上课时生成、当场发。`, [['取消', false], ['生成', true]])) return;
+          gen.disabled = true; gen.textContent = '正在生成…';
+          await run({ classId: c.id });
+        };
+        body.querySelectorAll('[data-reset]').forEach(b => b.onclick = async () => {
+          if (!await popup('重设密码', `给 ${b.dataset.name} 重设一个新密码？旧密码马上失效。`, [['取消', false], ['重设', true]])) return;
+          await run({ classId: c.id, codes: [b.dataset.reset] });
+        });
+      };
+      const run = async payload => {
+        const g = await api('POST', '/api/ketang/passwords/generate', payload);
+        if (!g.ok) { popup('没有生成', g.offline ? '需要联网。' : (g.data.error || '出错了')); }
+        else fresh = (fresh || []).concat(g.data.passwords);
+        const l = await api('GET', '/api/ketang/passwords?classId=' + encodeURIComponent(c.id));
+        if (l.ok) draw(l.data.students, l.data.banlan);
+      };
+      const showFresh = () => {
+        const box = body.querySelector('[data-fresh]'); if (!box || !fresh || !fresh.length) return;
+        box.innerHTML = `<div style="border:2px solid #c27b12;background:#fff6e8;border-radius:12px;padding:12px 14px;margin:6px 0 10px">
+            <b>刚生成 ${fresh.length} 个密码，只显示这一次：</b>
+            <div style="margin:8px 0"><button data-print style="${goCss}">🖨️ 打印密码条</button><button data-copy style="${btnCss}">复制列表</button></div>
+            <div style="max-height:220px;overflow:auto;font-size:14px">${fresh.map(p => `<div>${esc(p.name)}　${esc(p.code)}　<code style="font-size:17px;font-weight:700;letter-spacing:1px">${esc(p.password)}</code>${p.reset ? '（重设）' : ''}</div>`).join('')}</div></div>`;
+        box.querySelector('[data-print]').onclick = () => printSlips(r.data.banlan, fresh);
+        box.querySelector('[data-copy]').onclick = async () => {
+          const t = `${c.name} 班 斑斓初始密码（班级码 ${r.data.banlan}）\n姓名\t学号\t密码\n` + fresh.map(p => `${p.name}\t${p.code}\t${p.password}`).join('\n');
+          try { await navigator.clipboard.writeText(t); popup('已复制', '可以粘贴到 Excel 或 Word 里打印。'); } catch { popup('没有复制成', '请用「打印密码条」。'); }
+        };
+      };
+      draw(r.data.students, r.data.banlan);
+    });
+  }
+  // 按钮放在总表「班级与名单」名单上面
+  setInterval(() => {
+    const t = document.querySelector('.records-roster-table');
+    if (!t || document.getElementById('kt-pwd-btn') || !M.boot) return;
+    const bar = document.createElement('div'); bar.style.cssText = 'margin:8px 0';
+    const b = document.createElement('button'); b.id = 'kt-pwd-btn'; b.type = 'button'; b.textContent = '🔑 学生斑斓密码…'; b.style.cssText = btnCss;
+    b.onclick = () => passwordPanel().catch(e => popup('学生斑斓密码', e.message || String(e)));
+    bar.append(b); t.before(bar);
+  }, 1000);
+
   // ─── 接住页面的请求 ───
   const routes = {
     'GET /api/session': () => ({ token: 'online' }),
