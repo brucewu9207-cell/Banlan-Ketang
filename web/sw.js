@@ -2,7 +2,7 @@
 // ★ 没网也能打开：页面和脚本「先上网取最新，取不到用上次存的」。有网时永远是最新版
 const SHELL = 'kt-shell-v1';
 const SHELL_FILES = ['/', '/index.html', '/online.js', '/connector.js', '/classroom-tools.js', '/classroom-tools.css', '/records.js', '/records.css', '/tests.js', '/tests.css',
-  '/scoring.js', '/pdf-paper.js', '/pdf.min.js', '/pdf.worker.min.js', '/draw.js', '/import.js', '/qrcode.js', '/pinyin-pro.js', '/hsk_data.js', '/guide.html',
+  '/scoring.js', '/cover.js', '/cover-night.jpg', '/cover-night-phone.jpg', '/pdf-paper.js', '/pdf.min.js', '/pdf.worker.min.js', '/draw.js', '/import.js', '/qrcode.js', '/pinyin-pro.js', '/hsk_data.js', '/guide.html',
   '/manifest.webmanifest', '/kt-icon-192.png', '/kt-apple-touch-180.png', '/discipline-1.wav', '/discipline-2.wav', '/discipline-3.wav', '/discipline-quiet.wav', '/showtime-applause.wav',
   '/group-boy.png', '/group-panda.png', '/group-portraits.jpg'];
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(SHELL).then(c => Promise.all(SHELL_FILES.map(f => c.add(new Request(f, { cache: 'reload' })).catch(() => { })))).catch(() => { })); });

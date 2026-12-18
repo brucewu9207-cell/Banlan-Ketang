@@ -26,7 +26,8 @@
     let den = 0, hit = 0;
     for (let i = 0; i < scheme.excelLessons; i++) {
       if (!counted[i]) continue;
-      const r = cls.byKey.get(i + '|' + student.id), st = r ? r.status : '';
+      const r = cls.byKey.get(i + '|' + student.id), raw = r ? r.status : '';
+      const st = student.noAbsent && raw === 'absent' ? 'present' : raw;  // SEN「不记缺勤」：缺勤那节当出勤
       const rule = scheme.attendance.statuses[st] || scheme.attendance.statuses[''];
       if (rule.counted) { den++; if (rule.attended) hit++; }
     }

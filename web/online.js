@@ -105,6 +105,7 @@
   function loginScreen() {
     return new Promise(resolve => {
       const show = () => {
+        if (window.ktCover) { const cv = window.ktCover(); document.body.append(cv.el); return wire(cv.el, cv.form); }  // 星空雪山封面
         const shell = document.createElement('div'); shell.id = 'kt-login';
         shell.style.cssText = 'position:fixed;inset:0;z-index:5000;background:#f4f4f2;display:flex;align-items:center;justify-content:center;padding:24px;font-family:"Segoe UI",system-ui,-apple-system,sans-serif';
         shell.innerHTML = `<form style="width:min(420px,94vw);background:#fff;border:1px solid #d8d8d4;border-radius:12px;padding:30px">
@@ -118,7 +119,9 @@
           <button style="width:100%;padding:12px;border:0;border-radius:8px;background:#1c1c1a;color:#fff;font-size:16px;cursor:pointer">登录</button>
           <p style="color:#8a8a84;font-size:12px;margin:14px 0 0">还没有斑斓账号？先到斑斓汉字老师端注册。忘记密码请联系管理员重置。</p></form>`;
         document.body.append(shell);
-        const f = shell.querySelector('form');
+        wire(shell, shell.querySelector('form'));
+      };
+      const wire = (shell, f) => {
         f.onsubmit = async e => {
           e.preventDefault(); const btn = f.querySelector('button'); btn.disabled = true; f.querySelector('.e').textContent = '';
           const r = await api('POST', '/api/teacher/login', { username: f.u.value.trim(), password: f.p.value });
@@ -259,7 +262,8 @@
   function scored(c, config) {
     const d = c.d, settings = d.class.settings || {};
     const records = d.records.map(r => ({ ...r, warned: !!r.warned, starsForScore: r.level === 'poor' ? 0 : r.stars, raw: !!(r.stars || r.level || r.note || r.warned) }));
-    const cls = { lessons: d.lessons.map(l => ({ ...l, notTaught: !!l.not_taught })), students: d.students.map(s => ({ id: s.id, code: s.code, name: s.name, extraStars: s.extra_stars })),
+    const noAbs = new Set((settings.noAbsent || []).map(String));  // SEN「不记缺勤」的学号
+    const cls = { lessons: d.lessons.map(l => ({ ...l, notTaught: !!l.not_taught })), students: d.students.map(s => ({ id: s.id, code: s.code, name: s.name, extraStars: s.extra_stars, noAbsent: noAbs.has(String(s.code)) })),
       records, assessments: d.assessments, scores: d.scores, finalQuizIncluded: !!settings.finalQuizIncluded };
     return { results: StarScoring.scoreClass(cls, config || d.scheme.config), stars: StarScoring.starTotals(cls) };
   }
@@ -1013,11 +1017,13 @@
     const r = await api('GET', '/api/ketang/usage');
     if (!r.ok) return popup('免费用量', r.offline ? '需要联网。' : (r.data.error || '没有读到'));
     const { days, limits, today, teachers } = r.data;
+    const bk = backupState(r.data.lastBackup);
     const bar = (n, max) => { const p = Math.min(100, Math.round(n / max * 100)); const col = p >= 80 ? '#a52b20' : p >= 50 ? '#c27b12' : '#28643d';
       return `<div style="display:flex;align-items:center;gap:8px"><div style="flex:1;height:10px;background:#eef2ee;border-radius:5px;overflow:hidden"><div style="width:${p}%;height:100%;background:${col}"></div></div><span style="min-width:110px;font-size:13px">${n} / ${max}（${p}%）</span></div>`; };
     const t = days.find(d => d.day === today) || { kv: 0, kvr: 0 };
     ktModal('📈 免费用量（只有你能看）', body => {
       body.innerHTML = `<p style="margin:0 0 10px;color:#567;font-size:14px">斑斓（练字、测评、斑斓课堂）共用一个 Cloudflare 免费账号。最紧的是 <b>KV 每天 1000 次写入</b>（学生进班、设密码、在线测试交卷、测试录音、换班都会用）。每天迪拜时间早上 4 点清零。用完以后当天斑斓的写入会失败，第二天恢复。${teachers ? `现在有 ${teachers} 位老师建了班。` : ''}</p>
+        <div style="margin:0 0 10px;padding:8px 12px;border-radius:8px;font-size:14px;background:${bk.late ? '#fbe9e7' : '#eef6ef'};color:${bk.late ? '#8a2318' : '#28643d'}">💾 ${esc(bk.text)}</div>
         <h3 style="margin:8px 0 4px;font-size:16px">今天（UTC ${today}）</h3>
         <div style="margin:4px 0">KV 写入 ${bar(t.kv, limits.kv)}</div>
         <div style="margin:4px 0">KV 读取 ${bar(t.kvr, limits.kvr)}</div>
@@ -1035,6 +1041,20 @@
     const v = await popup('免费用量快用完了', `今天 KV 已经写了 ${t.kv} 次（免费上限 ${r.data.limits.kv} 次）。\n用完以后当天学生进班、交卷、设密码会失败，迪拜时间明早 4 点恢复。`, [['知道了', null], ['查看', 'go']]);
     if (v === 'go') usagePanel();
   }
+  // ─── ★ 自动备份提醒（只给管理员）：每周日迪拜 2:17 GitHub 自动备份，成功后后台记一笔；超过 8 天没成功就提醒 ───
+  function backupState(last) {
+    if (!last || !last.at) return { late: true, days: null, text: '还没有收到过自动备份成功的记录' };
+    const days = Math.floor((Date.now() - Date.parse(last.at)) / 86400000);
+    return { late: days >= 8, days, text: `上次自动备份成功：${new Date(last.at).toLocaleString()}（${days} 天前）` };
+  }
+  async function backupReminder() {
+    if (!(M.boot && M.boot.teacher && M.boot.teacher.owner)) return;
+    const r = await api('GET', '/api/ketang/usage'); if (!r.ok || !('lastBackup' in r.data)) return;
+    const b = backupState(r.data.lastBackup); if (!b.late) return;
+    const day = new Date().toISOString().slice(0, 10); if (LS.get('kt_backup_warned') === day) return; LS.set('kt_backup_warned', day);
+    await popup('⚠️ 自动备份可能停了', `${b.text}。\n正常是每周日凌晨自动备份一次。请打开 GitHub 的 Banlan-Backup 仓库 → Actions，看最近一次是不是红叉；或者点 Run workflow 手动备份一次。`);
+  }
+  setTimeout(() => backupReminder().catch(() => { }), 12000);
   setTimeout(() => usageReminder().catch(() => { }), 8000);
   setInterval(() => usageReminder().catch(() => { }), 30 * 60000);
   // ─── ★ 新老师第一次用：还没有班时，「添加班级」页上方显示欢迎和三步；建好第一个班后自动弹一次「怎么用」 ───
@@ -1460,15 +1480,17 @@
     });
     // 课堂记录：模板 22 节（第 23–24 节只在线上，和 Mac 版一样不写 Excel）
     const byKey = new Map(d.records.map(r => [r.lesson + '|' + r.student, r]));
+    const noAbsent = new Set(((d.class.settings || {}).noAbsent || []).map(String));
     for (const L of d.lessons) {
       if (L.idx >= 22) continue;
       const base = 5 + L.idx * 3, nt = L.notTaught || L.not_taught;
       setCell(C, colL(base) + '1', `Week${L.week || Math.floor(L.idx / 2) + 1}_Lesson${L.slot || L.idx % 2 + 1}` + (L.title ? ' · ' + L.title : '') + (nt ? '（不计统计）【未授课】' : ''));
       for (const st of studs) {
         const rec = byKey.get(L.idx + '|' + st.id); if (!rec) continue;
-        const r = rowOf.get(st.id) - 2, att = ATT_TEXT[rec.status] || rec.status || '';
+        const sen = rec.status === 'absent' && noAbsent.has(String(st.code));  // SEN「不记缺勤」：Excel 里写出勤，备注说明
+        const r = rowOf.get(st.id) - 2, att = sen ? ATT_TEXT.present : ATT_TEXT[rec.status] || rec.status || '';
         const part = nt ? '—' : rec.level ? LEVEL_TEXT[rec.level] || '' : ['absent', 'outside', 'na'].includes(rec.status) ? '' : '⭐×' + (rec.stars || 0);
-        const note = [rec.warned ? '警告' + (rec.warning_note ? '内容：' + rec.warning_note : '') : '', rec.note || ''].filter(Boolean).join('；');
+        const note = [sen ? '不记缺勤（实际缺勤）' : '', rec.warned ? '警告' + (rec.warning_note ? '内容：' + rec.warning_note : '') : '', rec.note || ''].filter(Boolean).join('；');
         setCell(C, colL(base) + r, att); setCell(C, colL(base + 1) + r, rec.status ? part : ''); setCell(C, colL(base + 2) + r, note);
       }
     }
@@ -1575,6 +1597,37 @@
     await markRoster(true);
     popup('已生成', `${g.data.passwords.length} 个学生有了新的初始密码，已经显示在「初始密码」列。\n可以点「🖨️ 打印密码条」打出来发给学生。`);
   }
+  // SEN「不记缺勤」：名单备注格右边一个小开关；打开后这个学生缺勤的课当出勤算（存在班级设置 settings.noAbsent = [学号]）
+  function senToggle(row, c, code, name) {
+    const cell = row.cells[4]; if (!cell || !c) return;
+    let b = cell.querySelector('[data-senbtn]');
+    if (!b) {
+      b = document.createElement('button'); b.type = 'button'; b.dataset.senbtn = '1';
+      cell.style.whiteSpace = 'nowrap';
+      const inp = cell.querySelector('input'); if (inp) inp.style.width = 'calc(100% - 96px)';
+      cell.append(b);
+    }
+    const list = () => ((c.d.class.settings || {}).noAbsent || []).map(String);
+    const paint = () => {
+      const on = list().includes(code);
+      b.textContent = on ? '🛡 不记缺勤' : '不记缺勤';
+      b.title = on ? `${name}：缺勤的课当出勤算（SEN）。点一下取消` : `SEN 学生：打开后 ${name} 缺勤的课当出勤算，出勤分不扣`;
+      b.style.cssText = 'margin-left:6px;padding:3px 8px;border-radius:99px;font-size:12px;cursor:pointer;white-space:nowrap;vertical-align:middle;'
+        + (on ? 'border:1px solid #2e7d4f;background:#e3f3e8;color:#1f5e3a;font-weight:600' : 'border:1px dashed #c9c9c4;background:none;color:#9a9a94');
+    };
+    paint();
+    b.disabled = !!window.classroomTermView;
+    b.onclick = async () => {
+      const on = list().includes(code);
+      const ok = await window.niceConfirm(on ? `取消 ${name} 的「不记缺勤」？\n他缺勤的课会重新按缺勤算出勤分。` : `给 ${name} 打开「不记缺勤」（SEN）？\n他缺勤的课都当出勤算，出勤分不扣；下载的 Excel 里也写成出勤，备注写「不记缺勤（实际缺勤）」。`);
+      if (!ok) return;
+      const settings = { ...(c.d.class.settings || {}) };
+      settings.noAbsent = on ? list().filter(x => x !== code) : [...list(), code];
+      c.d.class.settings = settings; saveModel();
+      Q.add('PUT', `/api/ketang/classes/${c.id}`, { settings }, '不记缺勤');
+      paint();
+    };
+  }
   // 「班级与名单」名单：学号右边一列「初始密码」（默认遮住；表头可一键全部显示、打印、生成）
   async function markRoster(force) {
     const t = document.querySelector('.records-roster-table'); if (!t || !M.boot) return;
@@ -1610,6 +1663,7 @@
       r.style.display = moved && !ktShowMoved ? 'none' : '';  // 已移出这个班的学生：名单里先藏起来
       if (moved) movedN++;
       if (!code || !nm || moved) return;
+      senToggle(r, c, code, nm);
       const box = document.createElement('div');  // 方框，和旁边的输入框一样
       box.style.cssText = 'display:inline-flex;align-items:center;gap:4px;min-width:150px;padding:0 8px;box-sizing:border-box';
       if (inp) {  // 和学号输入框一样高、一样的框

@@ -127,7 +127,7 @@ async function ktGetClass(request, env, m, teacher) {
     const lessons = ls.results.map(l => ({ ...l, notTaught: !!l.not_taught }));
     const records = rec.results.map(r => ({ ...r, warned: !!r.warned, starsForScore: r.level === 'poor' ? 0 : r.stars, raw: !!(r.stars || r.level || r.note || r.warned) }));
     const settings = JSON.parse(c.settings || '{}');
-    const cls = { lessons, students: students.map(s => ({ id: s.id, code: s.code, name: s.name, extraStars: s.extra_stars })), records, assessments: as.results, scores: sc.results, finalQuizIncluded: !!settings.finalQuizIncluded };
+    const cls = { lessons, students: students.map(s => ({ id: s.id, code: s.code, name: s.name, extraStars: s.extra_stars, noAbsent: (settings.noAbsent || []).map(String).includes(String(s.code)) })), records, assessments: as.results, scores: sc.results, finalQuizIncluded: !!settings.finalQuizIncluded };
     const computed = StarScoring.scoreClass(cls, scheme.config);
     const stars = StarScoring.starTotals(cls);
     return jsonResponse({ class: { id: c.id, name: c.name, school: c.school, schemeId: c.scheme_id, settings }, scheme: { id: scheme.id, name: scheme.config.name || scheme.name, config: scheme.config },

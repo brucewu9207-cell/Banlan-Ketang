@@ -10,7 +10,8 @@
   const roundUp = (x, d) => { const f = 10 ** d, v = clean(Math.abs(x) * f); return Math.sign(x) * Math.ceil(v) / f; };
   const num = v => typeof v === 'number' && Number.isFinite(v);
   const mean = a => a.length ? a.reduce((s, v) => s + v, 0) / a.length : null;
-  const finish = (x, scheme) => x === null ? null : scheme.rounding === 'ceil_after_round1' ? roundUp(round(x, 1), 0) : round(x, 1);
+  // 取整：round1 = 保留一位小数；ceil_after_round1 = 每项进一到整数；round0 = 每项四舍五入到整数
+  const finish = (x, scheme) => x === null ? null : scheme.rounding === 'ceil_after_round1' ? roundUp(round(x, 1), 0) : scheme.rounding === 'round0' ? round(round(x, 1), 0) : round(x, 1);
 
   // 每节课能不能算：未授课不算；「这节有记录」或「这节及以后有记录」（标准版的 COUNTA(E$3:$BR$42)）
   function countedLessons(cls, scheme) {
@@ -25,7 +26,8 @@
     let den = 0, hit = 0;
     for (let i = 0; i < scheme.excelLessons; i++) {
       if (!counted[i]) continue;
-      const r = cls.byKey.get(i + '|' + student.id), st = r ? r.status : '';
+      const r = cls.byKey.get(i + '|' + student.id), raw = r ? r.status : '';
+      const st = student.noAbsent && raw === 'absent' ? 'present' : raw;  // SEN「不记缺勤」：缺勤那节当出勤
       const rule = scheme.attendance.statuses[st] || scheme.attendance.statuses[''];
       if (rule.counted) { den++; if (rule.attended) hit++; }
     }
@@ -70,7 +72,7 @@
     const out = {};
     for (const item of Object.keys(scheme.pbl.items)) {
       const vals = cls.assessments.filter(a => a.kind === 'pbl').map(a => cls.scoreOf(a.id, student.id)[item]).filter(num);
-      out[item] = vals.length ? finish(mean(vals), scheme) : null;
+      out[item] = vals.length ? finish(scheme.pbl.combine === 'max' ? Math.max(...vals) : mean(vals), scheme) : null;
     }
     return out;
   }
